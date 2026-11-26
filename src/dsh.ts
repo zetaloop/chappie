@@ -22,6 +22,7 @@ import type {} from "@deepseek-ai/dsh-tools";
 import type {} from "@deepseek-ai/dsh-working-directory";
 import * as z from "zod";
 import { type Config, readConfig } from "./config.ts";
+import { desktopLaunch } from "./dsh-launch.ts";
 import { historyText } from "./history.ts";
 import type {
 	Content,
@@ -371,6 +372,9 @@ export const inject = [
 
 export async function apply(ctx: Context) {
 	const config = await readConfig();
+	ctx.inject(["connection", "sessionController"], (ctx) =>
+		desktopLaunch(ctx, config),
+	);
 	const sessions = new Map<string, DshSession>();
 	const attach = (agent: Agent) =>
 		sessions.set(agent.id, new DshSession(ctx, agent, config));

@@ -7,7 +7,10 @@
 		"@deepseek-ai/cordis": "4.2.0-alpha.1",
 		"@deepseek-ai/dsh-agent": "0.2.3-alpha.2",
 		"@deepseek-ai/dsh-agent-preset-registry": "0.2.3-alpha.2",
+		"@deepseek-ai/dsh-api-session-controller": "0.2.3-alpha.2",
 		"@deepseek-ai/dsh-attachment": "0.2.3-alpha.2",
+		"@deepseek-ai/dsh-client-connection": "0.2.3-alpha.2",
+		"@deepseek-ai/dsh-client-ui-workspace": "0.2.3-alpha.2",
 		"@deepseek-ai/dsh-llm": "0.2.3-alpha.2",
 		"@deepseek-ai/dsh-session": "0.2.3-alpha.2",
 		"@deepseek-ai/dsh-session-query": "0.2.3-alpha.2",
@@ -62,6 +65,12 @@
 		]
 	},
 	"dsh": {
+		"client": {
+			"platform": "web",
+			"inject": [
+				"@deepseek-ai/dsh-client-ui-workspace"
+			]
+		},
 		"bundle": {
 			"patch": "./cordis.patch.yml"
 		}
@@ -130,6 +139,7 @@
 	"exports": {
 		".": "./dist/index.js",
 		"./dsh": "./dist/dsh.js",
+		"./client": "./dist/dsh-client.js",
 		"./server": "./dist/opencode.js",
 		"./tui": "./dist/opencode-tui.js"
 	}

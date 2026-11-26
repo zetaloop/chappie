@@ -25,6 +25,19 @@ await build({
 	target: "es2024",
 	external: Object.keys(packageJson.peerDependencies),
 });
+await build({
+	entryPoints: ["src/dsh-client.ts"],
+	outdir: "dist",
+	bundle: true,
+	platform: "browser",
+	format: "iife",
+	globalName: "client",
+	banner: {
+		js: `window.__ModuleLoader__.load({id:${JSON.stringify(packageJson.name)},factory:()=>{`,
+	},
+	footer: { js: "return client;}});" },
+	target: "es2024",
+});
 for await (const source of glob("src/*.{md,json}")) {
 	await copyFile(source, `dist/${basename(source)}`);
 }
