@@ -1,17 +1,18 @@
 # Chappie
 
-Use ChatGPT to work through Pi, Oh My Pi, OpenCode, or Codex: edit projects, run commands, and exchange files and images. Agent sessions can also work with each other, on the same computer or across devices.
+Use ChatGPT to work through Pi, Oh My Pi, OpenCode, Codex, or DeepSeek Harness: edit projects, run commands, and exchange files and images. Agent sessions can also work with each other, on the same computer or across devices.
 
 ## Setup
 
 Install Chappie in each participating agent:
 
-| Agent                                             | Install                                          |
-| ------------------------------------------------- | ------------------------------------------------ |
-| [Pi](https://github.com/earendil-works/pi)        | `pi install npm:@zetaloop/chappie`               |
-| [Oh My Pi](https://github.com/can1357/oh-my-pi)   | `omp plugin install @zetaloop/chappie`           |
-| [OpenCode](https://github.com/anomalyco/opencode) | `opencode plugin add @zetaloop/chappie`          |
-| [Codex](https://github.com/openai/codex)          | [Plugin and provider setup](docs/setup.md#codex) |
+| Agent                                                               | Install                                              |
+| ------------------------------------------------------------------- | ---------------------------------------------------- |
+| [Pi](https://github.com/earendil-works/pi)                          | `pi install npm:@zetaloop/chappie`                   |
+| [Oh My Pi](https://github.com/can1357/oh-my-pi)                     | `omp plugin install @zetaloop/chappie`               |
+| [OpenCode](https://github.com/anomalyco/opencode)                   | `opencode plugin add @zetaloop/chappie`              |
+| [Codex](https://github.com/openai/codex)                            | [Plugin and provider setup](docs/setup.md#codex)     |
+| [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) | `dsh plugin --profile desktop add @zetaloop/chappie` |
 
 The broker connects these sessions to ChatGPT and to each other. Install it on one device:
 

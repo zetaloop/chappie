@@ -2,6 +2,10 @@
 
 The `chappie` command runs the broker and ChatGPT MCP server. When `connect` is configured, it runs as a client of that broker instead. Agent plugins also connect from their own devices.
 
+## DeepSeek Harness
+
+Open Desktop once to initialize its profile, then quit the app and run `dsh plugin --profile desktop add @zetaloop/chappie`. Reopen Desktop and select **Remote** under **Chappie**.
+
 ## Codex
 
 On the Codex device, install Chappie, create its model catalog, and add the plugin:

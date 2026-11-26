@@ -1,6 +1,6 @@
 # Chappie
 
-Chappie connects ChatGPT and native coding-agent sessions. One TypeScript package contains the broker CLI and integrations for Pi, Oh My Pi, OpenCode, and Codex.
+Chappie connects ChatGPT and native coding-agent sessions. One TypeScript package contains the broker CLI and integrations for Pi, Oh My Pi, OpenCode, Codex, and DeepSeek Harness.
 
 ## Architecture
 

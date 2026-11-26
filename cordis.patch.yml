@@ -1,0 +1,3 @@
+- insert:
+    - id: chappie
+      name: ./dist/dsh.js

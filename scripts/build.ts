@@ -7,6 +7,7 @@ await rm("dist", { recursive: true, force: true });
 await build({
 	entryPoints: [
 		"src/cli.ts",
+		"src/dsh.ts",
 		"src/index.ts",
 		"src/omp.ts",
 		"src/opencode.ts",
