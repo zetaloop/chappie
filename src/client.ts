@@ -11,7 +11,7 @@ import { join } from "node:path";
 import * as z from "zod";
 import { type Config, getDirectory } from "./config.ts";
 import { type ConnectionCallbacks, IpcClient } from "./ipc.ts";
-import { openTerminal } from "./launch.ts";
+import { type LaunchRequest, openTerminal } from "./launch.ts";
 
 export interface DeviceDescription {
 	id: string;
@@ -26,11 +26,21 @@ export class Client extends IpcClient {
 
 	constructor(
 		config: Config,
-		callbacks: Partial<ConnectionCallbacks> & { onActivity?(): void } = {},
+		callbacks: Partial<ConnectionCallbacks> & {
+			onActivity?(): void;
+			launcher?: {
+				agent: LaunchRequest["agent"];
+				launch(request: LaunchRequest): Promise<string>;
+			};
+		} = {},
 	) {
 		super(getDirectory(), config.connect, {
 			onOpen: async () => {
-				await this.send({ type: "client", device: await device() });
+				await this.send({
+					type: "client",
+					device: await device(),
+					...(callbacks.launcher ? { launcher: callbacks.launcher.agent } : {}),
+				});
 				await callbacks.onOpen?.();
 			},
 			onMessage: async (message) => {
@@ -50,7 +60,10 @@ export class Client extends IpcClient {
 					if (message.type !== "launch")
 						return await callbacks.onMessage?.(message);
 					try {
-						await openTerminal(message, config);
+						if (callbacks.launcher?.agent === message.agent) {
+							const sessionId = await callbacks.launcher.launch(message);
+							await this.send({ type: "launched", id: message.id, sessionId });
+						} else await openTerminal(message, config);
 					} catch (error) {
 						await this.send({
 							type: "launched",

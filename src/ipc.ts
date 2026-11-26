@@ -113,7 +113,11 @@ export type ClientRequest =
 	| ({ type: "launch" } & LaunchInput);
 
 export type SessionMessage =
-	| { type: "client"; device: DeviceDescription }
+	| {
+			type: "client";
+			device: DeviceDescription;
+			launcher?: LaunchInput["agent"];
+	  }
 	| { type: "launching"; id: string }
 	| ({ type: "launched"; id: string } & (
 			| { sessionId: string }

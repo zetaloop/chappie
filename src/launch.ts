@@ -12,7 +12,7 @@ import type { Config } from "./config.ts";
 export const launchInput = z.object({
 	device: z.string().min(1).describe("Device ID from the devices array"),
 	agent: z
-		.enum(["pi", "omp", "opencode", "codex"])
+		.enum(["pi", "omp", "opencode", "codex", "dsh"])
 		.describe(
 			"Agent requested by the user or established by the task; ask when unclear",
 		),
@@ -20,11 +20,15 @@ export const launchInput = z.object({
 		.string()
 		.min(1)
 		.describe("Working directory; relative paths start at the device's home"),
-	mode: z.string().min(1).optional().describe("OpenCode primary agent ID"),
+	mode: z
+		.string()
+		.min(1)
+		.optional()
+		.describe("DSH preset or OpenCode primary agent ID"),
 });
 
 export const launchDescription =
-	"Launch a session in a new terminal at the user's request or with their agreement.";
+	"Launch a new agent session at the user's request or with their agreement.";
 
 export type LaunchInput = z.infer<typeof launchInput>;
 
@@ -37,11 +41,7 @@ export interface LaunchJob extends LaunchRequest {
 	home: string;
 }
 
-export async function openTerminal(
-	request: LaunchRequest,
-	config: Config,
-): Promise<void> {
-	const path = request.cwd;
+export async function launchDirectory(path: string): Promise<string> {
 	const cwd = await realpath(
 		resolve(
 			homedir(),
@@ -50,6 +50,23 @@ export async function openTerminal(
 	);
 	if (!(await stat(cwd)).isDirectory())
 		throw new Error(`Not a directory: ${cwd}`);
+	return cwd;
+}
+
+export async function openTerminal(
+	request: LaunchRequest,
+	config: Config,
+): Promise<void> {
+	if (request.agent === "dsh") {
+		if (process.platform === "win32")
+			await run("rundll32", ["url.dll,FileProtocolHandler", "dsh://open"]);
+		else
+			await run(process.platform === "darwin" ? "open" : "xdg-open", [
+				"dsh://open",
+			]);
+		return;
+	}
+	const cwd = await launchDirectory(request.cwd);
 	const node = (await run("node", ["-p", "process.execPath"])).trim();
 	const entry = fileURLToPath(new URL("./terminal.js", import.meta.url));
 	const directory = await mkdtemp(join(tmpdir(), "chappie-"));

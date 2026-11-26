@@ -18,7 +18,7 @@ import {
 	type SessionMessage,
 	type SessionResult,
 } from "./ipc.ts";
-import type { LaunchInput } from "./launch.ts";
+import type { LaunchInput, LaunchRequest } from "./launch.ts";
 import { type ResourceData, resourceSessionId } from "./resources.ts";
 import { State } from "./state.ts";
 import type { ToolInput } from "./tools.ts";
@@ -47,6 +47,7 @@ interface PendingLaunch {
 	peer: JsonLinePeer<SessionMessage, BrokerMessage>;
 	worker?: JsonLinePeer<SessionMessage, BrokerMessage>;
 	device: string;
+	request?: LaunchRequest;
 	sessionId?: string;
 	resolve(sessionId: string): void;
 	reject(error: Error): void;
@@ -81,7 +82,7 @@ export class Broker {
 	readonly #sessions = new Map<string, RegisteredSession>();
 	readonly #clients = new Map<
 		JsonLinePeer<SessionMessage, BrokerMessage>,
-		DeviceDescription
+		Extract<SessionMessage, { type: "client" }>
 	>();
 	readonly #launches = new Map<string, PendingLaunch>();
 	readonly #resources = new Map<
@@ -150,25 +151,29 @@ export class Broker {
 	listDevices(): DeviceDescription[] {
 		return [
 			...new Map(
-				[...this.#clients.values()].map((device) => [device.id, device]),
+				[...this.#clients.values()].map(({ device }) => [device.id, device]),
 			).values(),
 		];
 	}
 
 	async launch({ device, agent, cwd, mode }: LaunchInput, signal: AbortSignal) {
 		signal.throwIfAborted();
-		if (mode !== undefined && agent !== "opencode")
+		if (mode !== undefined && agent !== "opencode" && agent !== "dsh")
 			throw new Error(`The ${agent} launcher does not accept a mode`);
-		const connection = [...this.#clients].find(
-			([, description]) => description.id === device,
+		const clients = [...this.#clients].filter(
+			([, client]) => client.device.id === device,
 		);
+		const connection =
+			clients.find(([, client]) => client.launcher === agent) ?? clients[0];
 		if (!connection) throw new Error(`Device ${device} is offline`);
-		const [peer] = connection;
+		const [peer, client] = connection;
 		const id = randomUUID();
+		const request = { id, agent, cwd, mode };
 		const completion = Promise.withResolvers<string>();
 		this.#launches.set(id, {
 			peer,
 			device,
+			...(agent === "dsh" && client.launcher !== agent ? { request } : {}),
 			resolve: completion.resolve,
 			reject: completion.reject,
 		});
@@ -176,9 +181,7 @@ export class Broker {
 			completion.reject(abortError(signal)),
 		);
 		try {
-			void peer
-				.send({ type: "launch", id, agent, cwd, mode })
-				.catch(completion.reject);
+			void peer.send({ type: "launch", ...request }).catch(completion.reject);
 			const sessionId = await completion.promise;
 			signal.throwIfAborted();
 			const session = this.#sessions.get(sessionId);
@@ -437,7 +440,20 @@ export class Broker {
 	): Promise<void> {
 		switch (message.type) {
 			case "client":
-				this.#clients.set(peer, message.device);
+				this.#clients.set(peer, message);
+				if (message.launcher) {
+					for (const launch of this.#launches.values()) {
+						if (
+							launch.device !== message.device.id ||
+							launch.request?.agent !== message.launcher
+						)
+							continue;
+						const request = launch.request;
+						delete launch.request;
+						launch.worker = peer;
+						void peer.send({ type: "launch", ...request }).catch(launch.reject);
+					}
+				}
 				break;
 			case "launching": {
 				const launch = this.#launches.get(message.id);
@@ -450,7 +466,7 @@ export class Broker {
 				if (
 					!launch ||
 					(launch.worker !== peer &&
-						this.#clients.get(peer)?.id !== launch.device)
+						this.#clients.get(peer)?.device.id !== launch.device)
 				)
 					break;
 				if ("error" in message) launch.reject(new Error(message.error));
