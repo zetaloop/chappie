@@ -155,18 +155,20 @@ export class Broker {
 		];
 	}
 
-	async launch(input: LaunchInput, signal: AbortSignal) {
+	async launch({ device, agent, cwd, mode }: LaunchInput, signal: AbortSignal) {
 		signal.throwIfAborted();
+		if (mode !== undefined && agent !== "opencode")
+			throw new Error(`The ${agent} launcher does not accept a mode`);
 		const connection = [...this.#clients].find(
-			([, device]) => device.id === input.device,
+			([, description]) => description.id === device,
 		);
-		if (!connection) throw new Error(`Device ${input.device} is offline`);
+		if (!connection) throw new Error(`Device ${device} is offline`);
 		const [peer] = connection;
 		const id = randomUUID();
 		const completion = Promise.withResolvers<string>();
 		this.#launches.set(id, {
 			peer,
-			device: input.device,
+			device,
 			resolve: completion.resolve,
 			reject: completion.reject,
 		});
@@ -175,7 +177,7 @@ export class Broker {
 		);
 		try {
 			void peer
-				.send({ type: "launch", id, agent: input.agent, cwd: input.cwd })
+				.send({ type: "launch", id, agent, cwd, mode })
 				.catch(completion.reject);
 			const sessionId = await completion.promise;
 			signal.throwIfAborted();

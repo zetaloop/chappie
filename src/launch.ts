@@ -20,6 +20,7 @@ export const launchInput = z.object({
 		.string()
 		.min(1)
 		.describe("Working directory; relative paths start at the device's home"),
+	mode: z.string().min(1).optional().describe("OpenCode primary agent ID"),
 });
 
 export const launchDescription =
@@ -27,10 +28,8 @@ export const launchDescription =
 
 export type LaunchInput = z.infer<typeof launchInput>;
 
-export interface LaunchRequest {
+export interface LaunchRequest extends Omit<LaunchInput, "device"> {
 	id: string;
-	agent: LaunchInput["agent"];
-	cwd: string;
 }
 
 export interface LaunchJob extends LaunchRequest {
@@ -140,6 +139,7 @@ export async function startAgent(
 							JSON.stringify({
 								location: { directory: job.cwd },
 								model: { providerID: "chappie", id: "remote" },
+								agent: job.mode,
 							}),
 						],
 						{ env },
