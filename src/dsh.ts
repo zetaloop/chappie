@@ -18,7 +18,9 @@ import type { SessionEvent } from "@deepseek-ai/dsh-session";
 import type {} from "@deepseek-ai/dsh-session-query";
 import type {} from "@deepseek-ai/dsh-session-title";
 import type {} from "@deepseek-ai/dsh-skill";
+import type {} from "@deepseek-ai/dsh-tools";
 import type {} from "@deepseek-ai/dsh-working-directory";
+import * as z from "zod";
 import { type Config, readConfig } from "./config.ts";
 import { historyText } from "./history.ts";
 import type {
@@ -29,6 +31,7 @@ import type {
 	ToolResultMessage,
 } from "./host.ts";
 import type { SessionInput } from "./ipc.ts";
+import { definitions, localTools } from "./local.ts";
 import {
 	createMessage,
 	ProviderOutput,
@@ -55,6 +58,7 @@ class DshSession implements Host {
 	readonly session: Session;
 	readonly agent: Agent;
 	readonly ctx: Context;
+	readonly tools;
 	incoming: SessionInput[] = [];
 	catalog: ToolInfo[] = [];
 	output?: Output;
@@ -65,6 +69,7 @@ class DshSession implements Host {
 		this.ctx = ctx;
 		this.agent = agent;
 		this.session = new Session(this, config);
+		this.tools = localTools(this.session);
 		this.session.update();
 	}
 
@@ -390,6 +395,51 @@ export async function apply(ctx: Context) {
 	});
 	ctx.effect(() => () => {
 		for (const state of sessions.values()) state.session.close();
+	});
+	ctx.inject(["tools"], (ctx) => {
+		for (const definition of definitions) {
+			if (!config.localTools && definition.name !== "transfer") continue;
+			ctx.tools.register({
+				name: definition.name,
+				description: definition.description,
+				parameters: z.toJSONSchema(definition.parameters),
+				output: {
+					schema: {
+						type: "object",
+						properties: { content: { type: "array" }, details: {} },
+						required: ["content"],
+					},
+					render: (_args, value: unknown) =>
+						(value as { content: ContentBlock[] }).content,
+					presentationMeta: (_args, value) =>
+						(value as Record<string, typeof value>).details ?? null,
+				},
+				async execute(args, { agent, signal }) {
+					const tool =
+						agent &&
+						sessions
+							.get(agent.id)
+							?.tools.find((t) => t.name === definition.name);
+					if (!tool)
+						throw new Error("DSH tool call has no live Chappie session");
+					const { content, details } = await tool.execute(args, signal);
+					return {
+						content: await ctx.attachments.admitPromptContent(
+							content.map((block) => {
+								if (block.type === "text") return block;
+								const mediaType = ctx.attachments.imageLimits.mediaTypes.find(
+									(type) => type === block.mimeType,
+								);
+								if (!mediaType)
+									throw new Error(`Unsupported image type: ${block.mimeType}`);
+								return { type: "image", mediaType, data: block.data };
+							}),
+						),
+						...(details === undefined ? {} : { details }),
+					};
+				},
+			});
+		}
 	});
 	ctx.llm.registerAdapter(
 		["chappie"],
