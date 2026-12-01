@@ -1,4 +1,5 @@
 {
 	"name": "chappie",
-	"description": "Connect ChatGPT and coding agents across devices"
+	"description": "Control Claude Code from another assistant, or use Claude Code to run tools in other agent sessions.",
+	"mcpServers": "./.claude-plugin/mcp.json"
 }

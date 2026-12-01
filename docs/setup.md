@@ -37,6 +37,8 @@ Add Remote to the model picker in `~/.claude/settings.json`:
 
 In an existing Claude Code terminal, open `/model` and press `s` on **Remote** to select it for this session. Select the usual model to take over the same conversation again.
 
+The plugin includes `transfer`. Enable `localTools` in the [Chappie configuration](#configuration) to work through other sessions from Claude Code.
+
 ## Codex
 
 On the Codex device, install Chappie, create its model catalog, and add the plugin:

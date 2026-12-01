@@ -16,7 +16,7 @@ Native transcripts remain in their host's storage. `Session` owns resource descr
 
 Pi and OMP register native streaming providers. OpenCode's plugin and AI SDK provider share a session map. The Codex plugin owns a local Responses service. It controls desktop sessions through the App's collaboration IPC and CLI sessions through their app-server connection. Skill queries use an existing CLI connection or a short-lived native app-server process.
 
-The Claude Code mod routes Remote model requests to a per-session Messages service. Claude Code executes the returned tool calls in its native loop.
+The Claude Code mod routes Remote model requests to a per-session Messages service. Claude Code executes the returned tool calls in its native loop. The plugin's stdio MCP server runs collaboration tools on the same `Session` over a local socket.
 
 Configuration and persisted broker state live in `~/.chappie`. Session connections use Unix sockets or Windows named pipes locally and TCP across devices.
 

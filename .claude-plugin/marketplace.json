@@ -1,9 +1,12 @@
 {
 	"name": "chappie",
+	"description": "Remote control for coding agents across devices.",
 	"owner": { "name": "zetaloop" },
 	"plugins": [
 		{
 			"name": "chappie",
+			"description": "Control Claude Code from another assistant, or use Claude Code to run tools in other agent sessions.",
+			"category": "development",
 			"source": {
 				"source": "archive",
 				"url": "https://github.com/zetaloop/chappie/releases/latest/download/chappie.zip"

@@ -3,6 +3,7 @@ import { access } from "node:fs/promises";
 import { createServer, type ServerResponse } from "node:http";
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
+import { listenClaudeTools } from "./claude-tools.ts";
 import { readConfig } from "./config.ts";
 import type {
 	Content,
@@ -213,10 +214,12 @@ function complete(blocks: Block[], error?: string) {
 			toolName: name,
 			isError: !!block.is_error,
 			content: content(block.content ?? ""),
+			details: localDetails.get(block.tool_use_id),
 		});
 	}
 	session.complete(output.message, results, error);
 	output = undefined;
+	localDetails.clear();
 }
 
 let [id = "", cwd = "", model = ""] = process.argv.slice(2);
@@ -225,6 +228,7 @@ let turn: string | undefined;
 let output: Output | undefined;
 let catalog: ToolInfo[] = [];
 const incoming: SessionInput[] = [];
+const localDetails = new Map<string, unknown>();
 const pending = new Map<
 	number,
 	PromiseWithResolvers<unknown> & { parts?: string[] }
@@ -286,6 +290,14 @@ const host: Host = {
 	abort: () => command<void>("abort"),
 };
 const session = new Session(host, await readConfig());
+const local = await listenClaudeTools(session, (id, details) => {
+	if (
+		output?.message.content.some(
+			(block) => block.type === "toolCall" && block.id === id,
+		)
+	)
+		localDetails.set(id, details);
+});
 const secret = randomUUID();
 const server = createServer(async (req, res) => {
 	const prefix = `/${secret}/`;
@@ -310,6 +322,7 @@ const server = createServer(async (req, res) => {
 			case "session":
 				if (id !== data.id || model !== data.model) {
 					output = undefined;
+					localDetails.clear();
 					turn = undefined;
 					catalog = [];
 				}
@@ -404,3 +417,12 @@ server.listen(0, "127.0.0.1", () => {
 	);
 	session.update();
 });
+function close() {
+	session.close();
+	for (const listener of [server, local]) {
+		listener.close();
+		listener.closeAllConnections();
+	}
+}
+process.once("SIGTERM", close);
+process.once("SIGINT", close);

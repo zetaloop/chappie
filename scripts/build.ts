@@ -8,6 +8,7 @@ await build({
 	entryPoints: [
 		"src/cli.ts",
 		"src/claude.ts",
+		"src/claude-mcp.ts",
 		"src/dsh.ts",
 		"src/index.ts",
 		"src/omp.ts",

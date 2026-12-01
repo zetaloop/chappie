@@ -421,7 +421,7 @@ function networkEndpoint(value: string): NetworkEndpoint {
 	return { host, port: url.port ? Number(url.port) : defaultPort };
 }
 
-async function prepareUnixSocket(endpoint: string): Promise<void> {
+export async function prepareUnixSocket(endpoint: string): Promise<void> {
 	try {
 		await lstat(endpoint);
 	} catch (error) {
@@ -431,7 +431,7 @@ async function prepareUnixSocket(endpoint: string): Promise<void> {
 
 	if (await endpointAcceptsConnections(endpoint)) {
 		const error = new Error(
-			`Chappie broker is already listening at ${endpoint}`,
+			`Chappie is already listening at ${endpoint}`,
 		) as NodeJS.ErrnoException;
 		error.code = "EADDRINUSE";
 		throw error;
