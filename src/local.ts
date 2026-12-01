@@ -112,16 +112,12 @@ export function localTools(session: Session): NativeTool[] {
 		.filter((tool) => session.localTools || tool.name === "transfer")
 		.map((tool) => ({
 			...tool,
-			async execute(
+			execute(
 				args: unknown,
 				signal?: AbortSignal,
 				update?: (result: NativeResult) => void,
 			) {
-				const result = await tool.execute(session, args, signal, update);
-				return {
-					...result,
-					content: [...result.content, ...localDeliveries(session)],
-				};
+				return tool.execute(session, args, signal, update);
 			},
 		}));
 }
@@ -145,12 +141,23 @@ function tool<S extends z.ZodObject>(
 		name,
 		description,
 		parameters,
-		execute: (
+		execute: async (
 			session: Session,
 			args: unknown,
 			signal?: AbortSignal,
 			update?: (result: NativeResult) => void,
-		) => execute(session, parameters.parse(args), signal, update),
+		) => {
+			const result = await execute(
+				session,
+				parameters.parse(args),
+				signal,
+				update,
+			);
+			return {
+				...result,
+				content: [...result.content, ...localDeliveries(session)],
+			};
+		},
 	};
 }
 

@@ -51,7 +51,8 @@ interface ActiveRequest {
 }
 
 export class Session {
-	readonly #host: Host;
+	readonly #host: Host | undefined;
+	readonly #describe: Host["describe"];
 	readonly #config: Config;
 	readonly #syncs = new Map<number, PromiseWithResolvers<void>>();
 	readonly #stores = new Map<string, PromiseWithResolvers<void>>();
@@ -79,11 +80,12 @@ export class Session {
 	#provider: boolean | undefined;
 	#launchId = process.env.CHAPPIE_LAUNCH_ID;
 
-	constructor(host: Host, config: Config = {}) {
-		this.#host = host;
-		if (host.status)
+	constructor(host: Host | ReturnType<Host["describe"]>, config: Config = {}) {
+		this.#host = "describe" in host ? host : undefined;
+		this.#describe = "describe" in host ? () => host.describe() : () => host;
+		if (this.#host?.status)
 			this.#indicator = new ConnectionIndicator((label) =>
-				host.status?.(label),
+				this.#host?.status?.(label),
 			);
 		this.#config = config;
 		delete process.env.CHAPPIE_LAUNCH_ID;
@@ -98,7 +100,7 @@ export class Session {
 	}
 
 	get id(): string {
-		return this.#host.describe().id;
+		return this.#describe().id;
 	}
 
 	get connectionStatus() {
@@ -165,7 +167,7 @@ export class Session {
 	}
 
 	async call(sessionId: string, calls: ToolInput[], signal?: AbortSignal) {
-		const self = this.#host.describe();
+		const self = this.#describe();
 		const fileRecipient = this.#fileRecipient;
 		const result = await this.#request(
 			{
@@ -191,7 +193,7 @@ export class Session {
 		message: MessageInput,
 		signal?: AbortSignal,
 	) {
-		const self = this.#host.describe();
+		const self = this.#describe();
 		const result = await this.#request(
 			{
 				...message,
@@ -207,7 +209,7 @@ export class Session {
 
 	async ready(signal: AbortSignal): Promise<void> {
 		signal.throwIfAborted();
-		if (!this.#host.active())
+		if (!this.#host?.active())
 			throw new Error("The requested session is no longer active");
 		if (this.#generations.size || (this.#output && !this.#output.closed))
 			return;
@@ -254,7 +256,7 @@ export class Session {
 		type: "info" | "warning" | "error" = "info",
 		activity: Activity = {},
 	): void {
-		this.#host.notify?.(message, type, activity);
+		this.#host?.notify?.(message, type, activity);
 	}
 
 	#waitForRemote(): void {
@@ -269,7 +271,7 @@ export class Session {
 			if (output.closed || this.#operations.size || this.#generations.size)
 				return;
 			const message = `No remote activity for ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`;
-			if (this.#host.notify) this.#notify(message);
+			if (this.#host?.notify) this.#notify(message);
 			else output.text(message, "commentary");
 		}, minutes * 60_000).unref();
 	}
@@ -281,7 +283,7 @@ export class Session {
 
 	async start(output: Output): Promise<void> {
 		const connection = this.#connection;
-		if (!this.#host.active() || !connection) {
+		if (!this.#host?.active() || !connection) {
 			throw new Error("Chappie is not active for this session");
 		}
 		if (this.#output && !this.#output.closed) {
@@ -310,7 +312,7 @@ export class Session {
 
 	async generate(output: Output, request: ModelRequest): Promise<void> {
 		const connection = this.#connection;
-		if (!this.#host.active() || !connection)
+		if (!this.#host?.active() || !connection)
 			throw new Error("Chappie is not active for this session");
 		if (output.closed) return;
 		const id = randomUUID();
@@ -341,9 +343,9 @@ export class Session {
 		update?: (details: TransferDetails) => void,
 	): Promise<TransferResult> {
 		const context = {
-			...this.#host.describe(),
+			...this.#describe(),
 			resources: this.#resources,
-			...(this.#host.mutate ? { mutate: this.#host.mutate } : {}),
+			...(this.#host?.mutate ? { mutate: this.#host.mutate } : {}),
 		};
 		if ([args.files, args.from, args.to].filter(Boolean).length > 1)
 			throw new Error("Use only one of files, from, or to");
@@ -471,15 +473,15 @@ export class Session {
 	}
 
 	update(): void {
-		const active = this.#host.active();
-		const id = this.#host.describe().id;
+		const active = this.#host?.active() ?? false;
+		const id = this.id;
 		if (this.#sessionId !== id) {
 			if (this.#connection) this.close();
 			else this.resetInputs();
 		} else if (this.#provider !== active) {
 			if (this.#provider) {
 				if (this.#active && !this.#active.completed)
-					void Promise.resolve(this.#host.abort()).catch((error: unknown) =>
+					void Promise.resolve(this.#host?.abort()).catch((error: unknown) =>
 						this.#notify(String(error), "error"),
 					);
 				this.#leave(new Error("Session switched away from Remote"));
@@ -519,9 +521,14 @@ export class Session {
 		}
 	}
 
-	#description(sessionId = this.#sessionId): SessionDescription {
-		if (!this.#host.active() || sessionId !== this.#sessionId)
+	#target(sessionId: string | undefined): Host {
+		if (!this.#host?.active() || sessionId !== this.#sessionId)
 			throw new Error("The requested session is no longer active");
+		return this.#host;
+	}
+
+	#description(sessionId = this.#sessionId): SessionDescription {
+		const host = this.#target(sessionId);
 		const request = this.#active?.request;
 		const activity: SessionDescription["activity"] = this.#generations.size
 			? {
@@ -536,14 +543,14 @@ export class Session {
 					? { type: "chat" }
 					: undefined;
 		return {
-			...this.#host.describe(),
+			...host.describe(),
 			...(activity ? { activity } : {}),
 		};
 	}
 
 	async #sync(): Promise<void> {
 		const connection = this.#connection;
-		if (!connection?.connected || !this.#host.active()) return;
+		if (!connection?.connected || !this.#host?.active()) return;
 		const id = this.#nextRequestId++;
 		const completion = Promise.withResolvers<void>();
 		this.#syncs.set(id, completion);
@@ -589,9 +596,10 @@ export class Session {
 				break;
 			case "inspect":
 				await this.#reply(message.id, async (signal) => {
-					const tools = await this.#host.inspect(signal);
+					const host = this.#target(message.sessionId);
+					const tools = await host.inspect(signal);
 					const environment = message.environment
-						? await this.#host.environment(signal)
+						? await host.environment(signal)
 						: undefined;
 					const names = message.names;
 					return {
@@ -613,12 +621,12 @@ export class Session {
 				break;
 			case "history":
 				await this.#reply(message.id, async (signal) => {
-					const { cwd } = this.#description(message.sessionId);
+					const host = this.#target(message.sessionId);
 					return {
 						type: "result",
 						id: message.id,
-						cwd,
-						history: await this.#host.history(signal),
+						cwd: host.describe().cwd,
+						history: await host.history(signal),
 					};
 				});
 				break;
@@ -671,7 +679,7 @@ export class Session {
 						message.overwrite === true,
 						(resource) => this.#readChunks(resource, signal),
 						signal,
-						this.#host.mutate,
+						this.#host?.mutate,
 					);
 					return {
 						type: "result",
@@ -722,13 +730,13 @@ export class Session {
 				if (!active) break;
 				active.cancelled = message.reason;
 				if (active.completed) await this.#completeActive();
-				else await this.#host.abort();
+				else await this.#host?.abort();
 				break;
 			}
 			case "chat":
 			case "exit":
 			case "call":
-				if (!this.#host.active() || message.sessionId !== this.#sessionId) {
+				if (!this.#host?.active() || message.sessionId !== this.#sessionId) {
 					await this.#sendError(
 						message.id,
 						"The requested session is no longer active",
@@ -753,7 +761,7 @@ export class Session {
 					await this.#connection?.send({
 						type: "result",
 						id: message.id,
-						cwd: this.#host.describe().cwd,
+						cwd: this.#describe().cwd,
 						inputs: this.#inputs(),
 					});
 					break;
@@ -772,7 +780,7 @@ export class Session {
 		await this.#connection?.send({
 			type: "result",
 			id: request.id,
-			cwd: this.#host.describe().cwd,
+			cwd: this.#describe().cwd,
 			cancelled:
 				request.type === "call"
 					? "The requested tools were not executed. A model request is awaiting a reply."
@@ -797,7 +805,12 @@ export class Session {
 	): Promise<SessionResult> {
 		signal?.throwIfAborted();
 		const connection = this.#connection;
-		if (!connection?.connected) throw new Error("Chappie is not connected");
+		if (!connection?.connected) {
+			if (connection?.status !== "connecting")
+				throw new Error("Chappie is not connected");
+			await connection.connect();
+			signal?.throwIfAborted();
+		}
 		const id = this.#nextRequestId++;
 		const completion = Promise.withResolvers<SessionResult>();
 		const onAbort = (): void => {
@@ -873,7 +886,7 @@ export class Session {
 				await this.#connection?.send({
 					type: "result",
 					id: request.id,
-					cwd: this.#host.describe().cwd,
+					cwd: this.#describe().cwd,
 					inputs: this.#inputs(),
 				});
 				continue;
@@ -906,13 +919,13 @@ export class Session {
 			this.#output ||
 			this.#active ||
 			(this.#queue.length === 0 && this.#ready.size === 0) ||
-			!this.#host.isIdle()
+			!this.#host?.isIdle()
 		)
 			return;
 		this.#starting = true;
 		void Promise.resolve()
 			.then(() => {
-				if (this.#starting && this.#host.active()) return this.#host.wake();
+				if (this.#starting && this.#host?.active()) return this.#host.wake();
 			})
 			.catch(async (error: unknown) => {
 				this.#starting = false;
@@ -1007,13 +1020,13 @@ export class Session {
 	}
 
 	resetInputs(): void {
-		this.#sessionId = this.#host.describe().id;
+		this.#sessionId = this.id;
 		this.#pendingInputs.clear();
-		this.#host.resetInputs();
+		this.#host?.resetInputs();
 	}
 
 	#collectInputs(): void {
-		if (!this.#host.active()) return;
+		if (!this.#host?.active()) return;
 		for (const input of this.#host.inputs()) {
 			if ("message" in input && typeof input.message.content !== "string")
 				this.#publish(

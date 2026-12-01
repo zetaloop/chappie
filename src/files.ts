@@ -1,7 +1,7 @@
 import { createWriteStream } from "node:fs";
 import { link, mkdir, mkdtemp, rename, rm } from "node:fs/promises";
 import { homedir, hostname } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import * as z from "zod";
@@ -196,6 +196,8 @@ export function localPath(path: string, cwd: string): string {
 	if (path === "~") return homedir();
 	if (path.startsWith("~/") || path.startsWith("~\\"))
 		return resolve(homedir(), path.slice(2));
+	if (!cwd && !isAbsolute(path))
+		throw new Error("Relative paths require a workspace directory");
 	return resolve(cwd, path);
 }
 
