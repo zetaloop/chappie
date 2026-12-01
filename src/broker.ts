@@ -158,7 +158,7 @@ export class Broker {
 
 	async launch({ device, agent, cwd, mode }: LaunchInput, signal: AbortSignal) {
 		signal.throwIfAborted();
-		if (mode !== undefined && agent !== "opencode" && agent !== "dsh")
+		if (mode !== undefined && !["opencode", "dsh", "claude"].includes(agent))
 			throw new Error(`The ${agent} launcher does not accept a mode`);
 		const clients = [...this.#clients].filter(
 			([, client]) => client.device.id === device,

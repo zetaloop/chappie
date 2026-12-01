@@ -36,6 +36,8 @@ async function control($, base, request) {
 	try {
 		switch (request.method) {
 			case "wake": {
+				await $.mcp.connect("tools");
+				if (turn) break;
 				const reply = await $.prompt.submit({
 					text: "Continue the remote turn.",
 				});
@@ -124,11 +126,12 @@ function connect($) {
 }
 
 export function register(on) {
-	on("session.start", ($, e, next) => {
-		$.clock.after(0, async () => {
-			await connect($);
-		});
-		return next(e);
+	on("session.start", async ($, e, next) => {
+		const started = await next(e);
+		const base = await connect($);
+		// A headless run enters its supplied prompt through turn.start.
+		if (e.isInteractive) await post(base, "start", {}, $);
+		return started;
 	});
 	on("classic.PostModelSwitch", async ($, e, next) => {
 		await post(

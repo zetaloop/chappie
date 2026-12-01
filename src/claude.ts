@@ -224,6 +224,7 @@ function complete(blocks: Block[], error?: string) {
 
 let [id = "", cwd = "", model = ""] = process.argv.slice(2);
 if (!id || !cwd || !model) throw new Error("Missing Claude Code session");
+let bound = false;
 let turn: string | undefined;
 let output: Output | undefined;
 let catalog: ToolInfo[] = [];
@@ -256,7 +257,7 @@ const host: Host = {
 		agent: "claude",
 		device: hostname(),
 	}),
-	active: () => model === "remote",
+	active: () => bound && model === "remote",
 	isIdle: () => !turn,
 	async inspect(signal) {
 		await session.ready(signal);
@@ -357,7 +358,11 @@ const server = createServer(async (req, res) => {
 					});
 				break;
 			case "start":
-				turn = data.turnId;
+				if (data.turnId) turn = data.turnId;
+				if (!bound) {
+					bound = true;
+					session.update();
+				}
 				break;
 			case "batch":
 				if (turn === data.turnId) complete(data.results);

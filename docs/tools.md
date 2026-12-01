@@ -36,9 +36,9 @@ Use `launch` when the user explicitly requests or agrees to creating a new sessi
 }
 ```
 
-Choose `device` from the returned `devices` array. `agent` selects `pi`, `omp`, `opencode`, `codex`, or `dsh`. The working directory must exist; relative paths and `~/` start at the device's home directory.
+Choose `device` from the returned `devices` array. `agent` selects `pi`, `omp`, `opencode`, `codex`, `dsh`, or `claude`. The working directory must exist; relative paths and `~/` start at the device's home directory.
 
-`mode` can select a DSH preset such as `cordis` (Creator) or an OpenCode primary agent such as `plan`. Omit it to use the host's configured default.
+`mode` can select a DSH preset such as `cordis` (Creator), an OpenCode primary agent such as `plan`, or a Claude Code agent. Omit it to use the host's configured default.
 
 DSH opens the session in Desktop; terminal agents open in a new terminal. The session uses Chappie's Remote model. The result's `session.id` identifies it for subsequent operations. Use `init` to select it as this conversation's default.
 

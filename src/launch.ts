@@ -12,7 +12,7 @@ import type { Config } from "./config.ts";
 export const launchInput = z.object({
 	device: z.string().min(1).describe("Device ID from the devices array"),
 	agent: z
-		.enum(["pi", "omp", "opencode", "codex", "dsh"])
+		.enum(["pi", "omp", "opencode", "codex", "dsh", "claude"])
 		.describe(
 			"Agent requested by the user or established by the task; ask when unclear",
 		),
@@ -24,7 +24,7 @@ export const launchInput = z.object({
 		.string()
 		.min(1)
 		.optional()
-		.describe("DSH preset or OpenCode primary agent ID"),
+		.describe("DSH preset, OpenCode primary agent, or Claude Code agent"),
 });
 
 export const launchDescription =
@@ -133,6 +133,10 @@ export async function startAgent(
 		switch (job.agent) {
 			case "pi":
 				args = ["--model", "chappie/remote"];
+				break;
+			case "claude":
+				args = ["--model", "remote"];
+				if (job.mode) args.push("--agent", job.mode);
 				break;
 			case "omp": {
 				const config = join(directory, "omp.json");
