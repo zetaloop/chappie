@@ -1,0 +1,13 @@
+{
+	"name": "chappie",
+	"owner": { "name": "zetaloop" },
+	"plugins": [
+		{
+			"name": "chappie",
+			"source": {
+				"source": "archive",
+				"url": "https://github.com/zetaloop/chappie/releases/latest/download/chappie.zip"
+			}
+		}
+	]
+}

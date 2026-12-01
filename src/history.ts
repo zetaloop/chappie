@@ -9,7 +9,9 @@ export function historyText(entries: readonly unknown[]): string {
 				return undefined;
 			if (
 				key === "data" &&
-				(typeof this.mime === "string" || typeof this.mimeType === "string")
+				(this.type === "base64" ||
+					typeof this.mime === "string" ||
+					typeof this.mimeType === "string")
 			)
 				return undefined;
 			if (

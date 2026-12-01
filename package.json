@@ -92,7 +92,9 @@
 		"cordis.patch.yml",
 		".antigravity-plugin",
 		"mcp_config.json",
-		".codex-plugin"
+		".codex-plugin",
+		".claude-plugin",
+		"hooks"
 	],
 	"publishConfig": {
 		"access": "public"

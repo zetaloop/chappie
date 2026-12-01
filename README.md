@@ -1,6 +1,6 @@
 # Chappie
 
-Use ChatGPT to work through Pi, Oh My Pi, OpenCode, Codex, or DeepSeek Harness: edit projects, run commands, and exchange files and images. Agent sessions can also work with each other, on the same computer or across devices.
+Use ChatGPT to work through Pi, Oh My Pi, OpenCode, Codex, DeepSeek Harness, or Claude Code: edit projects, run commands, and exchange files and images. Agent sessions can also work with each other, on the same computer or across devices.
 
 ## Setup
 
@@ -14,6 +14,7 @@ Install Chappie in each participating agent:
 | [Codex](https://github.com/openai/codex)                            | [Plugin and provider setup](docs/setup.md#codex)     |
 | [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) | `dsh plugin --profile desktop add @zetaloop/chappie` |
 | [Antigravity](https://antigravity.google/)                          | [Desktop and CLI setup](docs/setup.md#antigravity)   |
+| [Claude Code](https://code.claude.com/)                             | [Plugin and model setup](docs/setup.md#claude-code)  |
 
 The broker connects these sessions to ChatGPT and to each other. Install it on one device:
 

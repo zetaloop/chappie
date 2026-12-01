@@ -1,6 +1,6 @@
 # Chappie
 
-Chappie connects ChatGPT and native coding-agent sessions. One TypeScript package contains the broker CLI and integrations for Pi, Oh My Pi, OpenCode, Codex, and DeepSeek Harness.
+Chappie connects ChatGPT and native coding-agent sessions. One TypeScript package contains the broker CLI and host integrations.
 
 ## Architecture
 
@@ -15,6 +15,8 @@ Requests are ordered per session, with execution inside a tool batch managed by 
 Native transcripts remain in their host's storage. `Session` owns resource descriptors and their file pointers or image bytes; the broker routes reads to the producing connection, including unregistered requesters. Transfers use those connections so each device resolves its own paths.
 
 Pi and OMP register native streaming providers. OpenCode's plugin and AI SDK provider share a session map. The Codex plugin owns a local Responses service. It controls desktop sessions through the App's collaboration IPC and CLI sessions through their app-server connection. Skill queries use an existing CLI connection or a short-lived native app-server process.
+
+The Claude Code mod routes Remote model requests to a per-session Messages service. Claude Code executes the returned tool calls in its native loop.
 
 Configuration and persisted broker state live in `~/.chappie`. Session connections use Unix sockets or Windows named pipes locally and TCP across devices.
 

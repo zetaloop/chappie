@@ -7,6 +7,7 @@ await rm("dist", { recursive: true, force: true });
 await build({
 	entryPoints: [
 		"src/cli.ts",
+		"src/claude.ts",
 		"src/dsh.ts",
 		"src/index.ts",
 		"src/omp.ts",
@@ -25,6 +26,8 @@ await build({
 	target: "es2024",
 	external: Object.keys(packageJson.peerDependencies),
 });
+// Claude's mod loader accepts plugin modules without Node.js imports.
+await build({ entryPoints: ["src/history.ts"], outdir: "dist", format: "esm" });
 await build({
 	entryPoints: ["src/dsh-client.ts"],
 	outdir: "dist",

@@ -17,6 +17,26 @@ agy plugin install https://github.com/zetaloop/chappie
 
 Desktop and the CLI share the plugin and run the `chappie` on your PATH. Update Chappie with your package manager. Enable `localTools` in the [Chappie configuration](#configuration) to work through other agents.
 
+## Claude Code
+
+Install the plugin from the Chappie marketplace:
+
+```sh
+claude plugin install chappie --marketplace zetaloop/chappie
+```
+
+Add Remote to the model picker in `~/.claude/settings.json`:
+
+```json
+{
+	"modelPicker": {
+		"options": [{ "model": "remote", "label": "Remote" }]
+	}
+}
+```
+
+In an existing Claude Code terminal, open `/model` and press `s` on **Remote** to select it for this session. Select the usual model to take over the same conversation again.
+
 ## Codex
 
 On the Codex device, install Chappie, create its model catalog, and add the plugin:
