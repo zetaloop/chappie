@@ -27,10 +27,15 @@ jobs:
       - uses: biomejs/setup-biome@v2
       - run: pnpm check
       - run: pnpm pack
+      - run: |
+          tar -xzf zetaloop-chappie-*.tgz
+          (cd package && zip -qr ../chappie.zip .)
       - uses: actions/upload-artifact@v7
         with:
           name: package
-          path: zetaloop-chappie-*.tgz
+          path: |
+            zetaloop-chappie-*.tgz
+            chappie.zip
           if-no-files-found: error
           compression-level: 0
 
@@ -48,4 +53,4 @@ jobs:
           test "$tag" = "v$version"
           prerelease=()
           if [[ "$version" == *-* ]]; then prerelease=(--prerelease); fi
-          gh release create "$tag" zetaloop-chappie-*.tgz --verify-tag --draft --title "$tag" --generate-notes "${prerelease[@]}"
+          gh release create "$tag" zetaloop-chappie-*.tgz chappie.zip --verify-tag --draft --title "$tag" --generate-notes "${prerelease[@]}"

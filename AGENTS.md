@@ -22,4 +22,4 @@ Configuration and persisted broker state live in `~/.chappie`. Session connectio
 
 Use `pnpm format`, `pnpm check`, and `pnpm build`. The build bundles runtime dependencies and leaves host SDKs external so adapters share the host's runtime instances.
 
-Version tags produce a release draft containing the npm archive. Manual runs can build the archive alone or create a draft. Publishing the draft publishes the archive to npm.
+Version tags produce a release draft with the npm package and a ZIP of the same files. Manual runs can build the archives alone or create a draft. Publishing the draft publishes the package to npm.
