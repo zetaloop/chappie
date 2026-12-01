@@ -13,6 +13,7 @@ Install Chappie in each participating agent:
 | [OpenCode](https://github.com/anomalyco/opencode)                   | `opencode plugin add @zetaloop/chappie`              |
 | [Codex](https://github.com/openai/codex)                            | [Plugin and provider setup](docs/setup.md#codex)     |
 | [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) | `dsh plugin --profile desktop add @zetaloop/chappie` |
+| [Antigravity](https://antigravity.google/)                          | [Desktop and CLI setup](docs/setup.md#antigravity)   |
 
 The broker connects these sessions to ChatGPT and to each other. Install it on one device:
 

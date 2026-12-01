@@ -11,17 +11,23 @@ const { values, positionals } = parseArgs({
 	},
 });
 
-const usage = "Usage: chappie [codex [setup]]";
+const usage = "Usage: chappie [antigravity | codex [setup]]";
 
 if (values.help) {
 	console.log(
-		`${usage}\n\nRun the broker and ChatGPT MCP server, or connect as a client when connect is configured.\nThe codex command runs the installed Codex plugin.\nUse codex setup to write the model catalog to ~/.chappie/codex.json.`,
+		`${usage}\n\nRun the broker and ChatGPT MCP server, or connect as a client when connect is configured.\nThe antigravity and codex commands run their respective plugins.\nUse codex setup to write the model catalog to ~/.chappie/codex.json.`,
 	);
 } else if (values.version) {
 	console.log(packageJson.version);
 } else {
 	try {
 		if (
+			positionals.length === 1 &&
+			positionals[0] === "antigravity" &&
+			!values.provider
+		) {
+			await import("./antigravity.ts");
+		} else if (
 			positionals.length === 2 &&
 			positionals[0] === "codex" &&
 			positionals[1] === "setup" &&

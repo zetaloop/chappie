@@ -6,6 +6,17 @@ The `chappie` command runs the broker and ChatGPT MCP server. When `connect` is 
 
 Open Desktop once to initialize its profile, then quit the app and run `dsh plugin --profile desktop add @zetaloop/chappie`. Reopen Desktop and select **Remote** under **Chappie**.
 
+## Antigravity
+
+Install Chappie on the Antigravity device and register the plugin:
+
+```sh
+pnpm add -g @zetaloop/chappie --config.minimum-release-age=0
+agy plugin install https://github.com/zetaloop/chappie
+```
+
+Desktop and the CLI share the plugin and run the `chappie` on your PATH. Update Chappie with your package manager. Enable `localTools` in the [Chappie configuration](#configuration) to work through other agents.
+
 ## Codex
 
 On the Codex device, install Chappie, create its model catalog, and add the plugin:

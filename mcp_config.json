@@ -1,0 +1,8 @@
+{
+	"mcpServers": {
+		"chappie": {
+			"command": "chappie",
+			"args": ["antigravity"]
+		}
+	}
+}

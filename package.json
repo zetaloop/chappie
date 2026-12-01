@@ -90,6 +90,8 @@
 		"dist",
 		"docs",
 		"cordis.patch.yml",
+		".antigravity-plugin",
+		"mcp_config.json",
 		".codex-plugin"
 	],
 	"publishConfig": {
