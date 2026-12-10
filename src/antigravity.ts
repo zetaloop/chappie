@@ -62,12 +62,12 @@ for (const tool of definitions) {
 				workspace = { description, session };
 				workspaces.set(id, workspace);
 			} else if (tool.name === "transfer") workspace.description.cwd = cwd;
-			const { content, details } = await tool.execute(
+			const { details, ...result } = await tool.execute(
 				workspace.session,
 				args,
 				mcpReq.signal,
 			);
-			return { content, ...(details ? { _meta: { details } } : {}) };
+			return { ...result, ...(details ? { _meta: { details } } : {}) };
 		},
 	);
 }

@@ -18,6 +18,7 @@ import {
 } from "@opencode/client";
 import { discover, headers } from "@opencode/client/service";
 import type { Model, Plugin, Provider } from "@opencode/plugin";
+import { Tool } from "@opencode/plugin/effect";
 import * as z from "zod";
 import { type Config, readConfig } from "./config.ts";
 import { historyText } from "./history.ts";
@@ -398,6 +399,19 @@ export default {
 						);
 						if (!tool) throw new Error(`Unknown tool: ${definition.name}`);
 						const result = await tool.execute(args, toolContext.signal);
+						const metadata =
+							result.details && typeof result.details === "object"
+								? { metadata: { ...result.details } }
+								: {};
+						if (result.isError)
+							throw new Tool.Error({
+								message: result.content
+									.flatMap((block) =>
+										block.type === "text" ? [block.text] : [],
+									)
+									.join("\n"),
+								...metadata,
+							});
 						return {
 							content: result.content.map((block) =>
 								block.type === "image"
@@ -408,9 +422,7 @@ export default {
 										}
 									: block,
 							),
-							...(result.details && typeof result.details === "object"
-								? { metadata: { ...result.details } }
-								: {}),
+							...metadata,
 						};
 					},
 				});

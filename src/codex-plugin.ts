@@ -12,8 +12,7 @@ import { McpServer, ResourceTemplate } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import packageJson from "../package.json" with { type: "json" };
 import { getDirectory, readConfig } from "./config.ts";
-import type { Content } from "./host.ts";
-import { definitions } from "./local.ts";
+import { definitions, type NativeResult } from "./local.ts";
 import { type ResourceData, resourceDescriptors } from "./resources.ts";
 
 export async function setupCodex(): Promise<string> {
@@ -113,9 +112,7 @@ export async function serveCodexPlugin(): Promise<void> {
 					body: JSON.stringify({ threadId, arguments: args }),
 					signal: context.mcpReq.signal,
 				});
-				const result = (await response.json()) as {
-					content: Content[];
-					details?: unknown;
+				const result = (await response.json()) as NativeResult & {
 					error?: { message: string };
 				};
 				if (!response.ok)
@@ -123,6 +120,7 @@ export async function serveCodexPlugin(): Promise<void> {
 						result.error?.message ?? `Chappie returned HTTP ${response.status}`,
 					);
 				return {
+					...(result.isError ? { isError: true } : {}),
 					content: [
 						...result.content,
 						...resourceDescriptors(result.details).map((resource) => {

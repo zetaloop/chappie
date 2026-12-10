@@ -39,8 +39,8 @@ for (const definition of definitions) {
 				);
 			});
 			if (res.statusCode !== 200) throw new Error(await text(res));
-			const { content, details } = (await json(res)) as NativeResult;
-			return { content, ...(details ? { _meta: { details } } : {}) };
+			const { details, ...result } = (await json(res)) as NativeResult;
+			return { ...result, ...(details ? { _meta: { details } } : {}) };
 		},
 	);
 }

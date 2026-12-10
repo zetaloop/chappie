@@ -18,6 +18,7 @@ import {
 export interface NativeResult {
 	content: Content[];
 	details?: unknown;
+	isError?: boolean;
 }
 
 export interface NativeTool {
@@ -70,7 +71,7 @@ export const definitions = [
 			calls: callsInput,
 		}),
 		async (session, { sessionId, calls }, signal) =>
-			remoteResult(session, await session.call(sessionId, calls, signal)),
+			remoteResult(await session.call(sessionId, calls, signal)),
 	),
 	tool(
 		"remote_chat",
@@ -78,7 +79,6 @@ export const definitions = [
 		chatInput.extend({ sessionId: z.string().min(1) }),
 		async (session, { sessionId, text, replyTo }, signal) =>
 			remoteResult(
-				session,
 				await session.message(
 					sessionId,
 					{ type: "chat", text, ...(replyTo ? { replyTo } : {}) },
@@ -92,7 +92,6 @@ export const definitions = [
 		exitInput.extend({ sessionId: z.string().min(1) }),
 		async (session, { sessionId, text }, signal) =>
 			remoteResult(
-				session,
 				await session.message(sessionId, { type: "exit", text }, signal),
 			),
 	),
@@ -170,20 +169,11 @@ function textResult(value: unknown, inputs: SessionInput[] = []): NativeResult {
 	};
 }
 
-function remoteResult(
-	session: Session,
-	result: ChatResult | CallResult,
-): NativeResult {
+function remoteResult(result: ChatResult | CallResult): NativeResult {
 	const output = toolResult(result, "remote_chat");
-	const content = nativeContent(output.content);
-	if (output.isError)
-		throw new Error(
-			[...content, ...localDeliveries(session)]
-				.flatMap((block) => (block.type === "text" ? [block.text] : []))
-				.join("\n"),
-		);
 	return {
-		content,
+		content: nativeContent(output.content),
+		...(output.isError ? { isError: true } : {}),
 		...("toolResults" in result
 			? {
 					details: {

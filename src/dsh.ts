@@ -401,6 +401,22 @@ export async function apply(ctx: Context) {
 		for (const state of sessions.values()) state.session.close();
 	});
 	ctx.inject(["tools"], (ctx) => {
+		const failures = new WeakSet<object>();
+		ctx.on("tools/execute", async (exec, next) => {
+			const result = await next();
+			if (result.isError || !failures.delete(exec)) return result;
+			const { content, meta, additionalContexts } = result;
+			const message = content
+				.flatMap((block) => (block.type === "text" ? [block.text] : []))
+				.join("\n");
+			return {
+				isError: true,
+				error: { message },
+				content,
+				...(meta !== undefined ? { meta } : {}),
+				...(additionalContexts ? { additionalContexts } : {}),
+			};
+		});
 		for (const definition of definitions) {
 			if (!config.localTools && definition.name !== "transfer") continue;
 			ctx.tools.register({
@@ -418,7 +434,8 @@ export async function apply(ctx: Context) {
 					presentationMeta: (_args, value) =>
 						(value as Record<string, typeof value>).details ?? null,
 				},
-				async execute(args, { agent, signal }) {
+				async execute(args, exec) {
+					const { agent, signal } = exec;
 					const tool =
 						agent &&
 						sessions
@@ -426,7 +443,11 @@ export async function apply(ctx: Context) {
 							?.tools.find((t) => t.name === definition.name);
 					if (!tool)
 						throw new Error("DSH tool call has no live Chappie session");
-					const { content, details } = await tool.execute(args, signal);
+					const { content, details, isError } = await tool.execute(
+						args,
+						signal,
+					);
+					if (isError) failures.add(exec);
 					return {
 						content: await ctx.attachments.admitPromptContent(
 							content.map((block) => {

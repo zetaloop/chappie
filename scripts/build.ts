@@ -25,7 +25,10 @@ await build({
 		js: 'import { createRequire } from "node:module"; const require = createRequire(import.meta.url);',
 	},
 	target: "es2024",
-	external: Object.keys(packageJson.peerDependencies),
+	external: [
+		...Object.keys(packageJson.peerDependencies),
+		"@opencode/plugin/effect",
+	],
 });
 // Claude's mod loader accepts plugin modules without Node.js imports.
 await build({ entryPoints: ["src/history.ts"], outdir: "dist", format: "esm" });
