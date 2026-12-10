@@ -44,7 +44,7 @@ DSH opens the session in Desktop; terminal agents open in a new terminal. The se
 
 ## Native tools
 
-`init` includes a short tool catalog. When `globalAgents.path` is returned, read that file for the agent's instructions. Use `tools` for full definitions, optionally selected by name:
+`init` includes a short tool catalog. When `globalAgents.path` is returned, read that file for the agent's instructions. Use `tools` for full definitions:
 
 ```json
 { "names": ["read", "bash"] }
@@ -62,8 +62,6 @@ Names and parameters come from the selected agent. For example, a Pi session acc
 ```
 
 The agent schedules the tools within each batch. Separate requests are ordered within a session; different sessions can execute independently.
-
-`call` also accepts `base64`: the same `calls` array serialized as UTF-8 JSON and encoded as Base64. Supply either representation, with `sessionId` outside the encoded array.
 
 ChatGPT removes the middle of tool responses exceeding 10,000 tokens. Limit native tool output when needed.
 
@@ -95,7 +93,7 @@ A `call` made while a model request is pending returns `cancelled` without runni
 
 ## Files and images
 
-`paths` names files on the selected session's device. Relative paths use its working directory; absolute paths and `~/` are accepted. Each transfer pairs source and destination paths by position.
+Local paths resolve on the selected session's device, relative to its working directory.
 
 ### From ChatGPT
 
@@ -108,7 +106,7 @@ Pair destination paths with ChatGPT attachments:
 }
 ```
 
-ChatGPT converts the attachment references into downloadable file objects. Chappie creates parent directories. `overwrite: true` replaces existing targets.
+ChatGPT converts the attachment references into downloadable file objects. Chappie creates parent directories.
 
 ### To ChatGPT
 
@@ -165,16 +163,4 @@ Every agent session provides `transfer`. Enable `localTools` in Chappie's config
 | `remote_exit`     | Send a final message and end the target session's current turn.             |
 | `transfer`        | Exchange files and attachments.                                             |
 
-Select Chappie's Remote model in each target session. `remote_tools`, `remote_call`, `remote_chat`, and `remote_exit` take an explicit `sessionId`.
-
-Use `remote_launch` as described under [Starting a session](#starting-a-session).
-
-`transfer` uses local paths and exchanges files with targets through `from` and `to`. Supply `files` to import attachments.
-
-Use `remote_tools` to discover a target's definitions, then `remote_call` to execute them. When `globalAgents.path` is returned, read that file for the target's instructions. Use `remote_chat` for progress and `remote_exit` for the conclusion:
-
-```json
-{ "sessionId": "<target-session>", "text": "The build completed successfully." }
-```
-
-Supply `replyTo` to answer a model request with `remote_chat`, then submit the tools still needed with `remote_call`.
+Agent-to-agent calls take an explicit `sessionId`. Select Chappie's Remote model in the target, or [launch a new session](#starting-a-session). Read `globalAgents.path` when `remote_tools` returns it. Use `remote_chat` with `replyTo` for a [generation request](#messages).

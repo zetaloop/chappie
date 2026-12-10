@@ -2,10 +2,6 @@
 
 The `chappie` command runs the broker and ChatGPT MCP server. When `connect` is configured, it runs as a client of that broker instead. Agent plugins also connect from their own devices.
 
-## DeepSeek Harness
-
-Open Desktop once to initialize its profile, then quit the app and run `dsh plugin --profile desktop add @zetaloop/chappie`. Reopen Desktop and select **Remote** under **Chappie**.
-
 ## Antigravity
 
 Install Chappie on the Antigravity device and register the plugin:
@@ -15,7 +11,7 @@ pnpm add -g @zetaloop/chappie --config.minimum-release-age=0
 agy plugin install https://github.com/zetaloop/chappie
 ```
 
-Desktop and the CLI share the plugin and run the `chappie` on your PATH. Update Chappie with your package manager. Enable `localTools` in the [Chappie configuration](#configuration) to work through other agents.
+Desktop and the CLI share the plugin and run the `chappie` on your PATH. Update Chappie with your package manager and enable [`localTools`](#configuration) to work through other agents.
 
 ## Claude Code
 
@@ -37,8 +33,6 @@ Add Remote to the model picker in `~/.claude/settings.json`:
 
 In an existing Claude Code terminal, open `/model` and press `s` on **Remote** to select it for this session. Select the usual model to take over the same conversation again.
 
-The plugin includes `transfer`. Enable `localTools` in the [Chappie configuration](#configuration) to work through other sessions from Claude Code.
-
 ## Codex
 
 On the Codex device, install Chappie, create its model catalog, and add the plugin:
@@ -50,13 +44,7 @@ codex plugin marketplace add zetaloop/chappie
 codex plugin add chappie@chappie
 ```
 
-### Using an ordinary model
-
-Enable `localTools` in Chappie's configuration. The installed plugin provides tools for working with other Chappie sessions.
-
-### Using the Remote model
-
-To let connected assistants launch Codex sessions, add Chappie's provider to `~/.codex/config.toml` or `$CODEX_HOME/config.toml`:
+For use with an ordinary model, enable [`localTools`](#configuration). To let connected assistants launch Remote sessions, add Chappie's provider to `~/.codex/config.toml` or `$CODEX_HOME/config.toml`:
 
 ```toml
 [model_providers.chappie]
@@ -77,6 +65,21 @@ Restart the Codex app after changing its provider configuration. The plugin star
 Start a new conversation or open an existing Chappie conversation to make it available to connected assistants. Existing conversations use their saved provider.
 
 To start new conversations with an ordinary model, restore its model, provider, and catalog settings, then restart the app.
+
+### Codex service
+
+| Chappie setting   | Default                    | Purpose                                                      |
+| ----------------- | -------------------------- | ------------------------------------------------------------ |
+| `codex.port`      | `24275`                    | Local provider HTTP port; match `base_url` in Codex.         |
+| `codex.appServer` | Default CLI control socket | CLI app-server endpoint: `unix://<path>` or a WebSocket URL. |
+
+## DeepSeek Harness
+
+Open Desktop once to initialize its profile, then quit the app and run `dsh plugin --profile desktop add @zetaloop/chappie`. Reopen Desktop and select **Remote** under **Chappie**.
+
+## OpenCode
+
+Chappie discovers OpenCode's local background service automatically. For a standalone server, set `opencode.url` in [Chappie's configuration](#configuration) to its HTTP address and `opencode.password` when authentication is enabled.
 
 ## Configuration
 
@@ -113,17 +116,4 @@ Run `chappie` with `connect` configured to keep a device available independently
 
 A connected agent plugin makes its device available for starting sessions, including while using an ordinary model.
 
-Session launching opens a terminal in the device's logged-in desktop. The selected agent and its Chappie integration must be installed. On Linux desktops, install `xdg-terminal-exec` for terminal launching.
-
-### OpenCode
-
-Chappie discovers OpenCode's local background service automatically. For a standalone server, set `opencode.url` to its HTTP address and `opencode.password` when authentication is enabled.
-
-### Codex service
-
-| Setting           | Default                    | Purpose                                                      |
-| ----------------- | -------------------------- | ------------------------------------------------------------ |
-| `codex.port`      | `24275`                    | Local provider HTTP port.                                    |
-| `codex.appServer` | Default CLI control socket | CLI app-server endpoint: `unix://<path>` or a WebSocket URL. |
-
-When changing `codex.port`, update `model_providers.chappie.base_url` in Codex's configuration to match.
+DeepSeek Harness opens new sessions in Desktop. Terminal agents open in the device's logged-in desktop and require `xdg-terminal-exec` on Linux.

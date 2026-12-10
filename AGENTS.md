@@ -14,9 +14,9 @@ Requests are ordered per session, with execution inside a tool batch managed by 
 
 Native transcripts remain in their host's storage. `Session` owns resource descriptors and their file pointers or image bytes; the broker routes reads to the producing connection, including unregistered requesters. Transfers use those connections so each device resolves its own paths.
 
-Pi and OMP register native streaming providers. OpenCode's plugin and AI SDK provider share a session map. The Codex plugin owns a local Responses service. It controls desktop sessions through the App's collaboration IPC and CLI sessions through their app-server connection. Skill queries use an existing CLI connection or a short-lived native app-server process.
+Pi, OMP and DeepSeek Harness register native model adapters. DeepSeek Harness creates and opens sessions in the running Desktop host. OpenCode's plugin and AI SDK provider share a session map.
 
-The Claude Code mod routes Remote model requests to a per-session Messages service. Claude Code executes the returned tool calls in its native loop. The plugin's stdio MCP server runs collaboration tools on the same `Session` over a local socket.
+Codex uses a local Responses service. The App owns its threads through desktop collaboration IPC; CLI threads belong to their app-server connection. Claude Code's mod and its MCP tools share one `Session` through a local helper. Antigravity's Desktop and CLI share a controller plugin and identify the calling workspace from native MCP request metadata.
 
 Configuration and persisted broker state live in `~/.chappie`. Session connections use Unix sockets or Windows named pipes locally and TCP across devices.
 
