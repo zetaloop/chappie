@@ -36,7 +36,7 @@ export interface NativeTool {
 export const definitions = [
 	tool(
 		"remote_sessions",
-		"List connected devices and the user's agent workspaces reachable through Chappie, and identify this local session.",
+		"List devices and agent workspaces, including this session's ID. Use the workspace chosen for this task. Its cwd is where tools run; a session in ~ can have ongoing work. If the intended workspace is unclear, ask which to use or propose opening a new one.",
 		z.object({}),
 		async (session, _args, signal) =>
 			textResult(await session.sessions(signal)),

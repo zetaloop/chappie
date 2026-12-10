@@ -4,7 +4,7 @@ ChatGPT uses the tools below. Agent sessions also provide [local tools](#local-t
 
 | Tool       | Purpose                                                                      |
 | ---------- | ---------------------------------------------------------------------------- |
-| `sessions` | Find connected devices and sessions by agent, directory, or name.            |
+| `sessions` | List connected devices and agent workspaces.                                 |
 | `launch`   | Start an agent session on a connected device.                                |
 | `init`     | Select this ChatGPT conversation's default session and read its environment. |
 | `tools`    | Read the selected session's native tool definitions.                         |
