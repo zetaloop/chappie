@@ -1,6 +1,6 @@
 import * as z from "zod";
 import type { CallResult, ChatResult } from "./broker.ts";
-import { toolResultsContent } from "./delivery.ts";
+import { toolResultContent } from "./delivery.ts";
 import type { SessionInput } from "./ipc.ts";
 import { contentWithImageReferences } from "./resources.ts";
 
@@ -53,25 +53,35 @@ export function parseCalls(input: z.infer<typeof callInput>): ToolInput[] {
 	);
 }
 
+export interface CallRange {
+	end: number;
+	isError: boolean;
+}
+
 export function toolResult(
 	result: ChatResult | CallResult,
 	replyTool: "chat" | "remote_chat" = "chat",
+	ranges?: CallRange[],
 ) {
 	const { sessionId, cwd, inputs, cancelled } = result;
 	const toolResults = "toolResults" in result ? result.toolResults : [];
+	const content: ReturnType<typeof toolResultContent> = [
+		{
+			type: "text" as const,
+			text: JSON.stringify({
+				sessionId,
+				cwd,
+				...(cancelled ? { cancelled } : {}),
+			}),
+		},
+	];
+	for (const child of toolResults) {
+		for (const block of toolResultContent(child, sessionId))
+			content.push(block);
+		ranges?.push({ end: content.length, isError: child.isError });
+	}
 	return {
-		content: [
-			{
-				type: "text" as const,
-				text: JSON.stringify({
-					sessionId,
-					cwd,
-					...(cancelled ? { cancelled } : {}),
-				}),
-			},
-			...toolResultsContent(toolResults, sessionId),
-			...inputContent(inputs, replyTool),
-		],
+		content: [...content, ...inputContent(inputs, replyTool)],
 		isError: Boolean(cancelled) || toolResults.some((result) => result.isError),
 	};
 }

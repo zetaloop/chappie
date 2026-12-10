@@ -1,3 +1,5 @@
+import type { CallRange } from "./tools.ts";
+
 function fields(value: unknown): Record<string, unknown> {
 	return value && typeof value === "object" && !Array.isArray(value)
 		? (value as Record<string, unknown>)
@@ -78,4 +80,110 @@ export function toolSummary(name: string, value: unknown): string {
 		default:
 			return "";
 	}
+}
+
+type Block = { type: string; text?: string };
+
+export interface ResultRow<T extends Block> {
+	title?: string;
+	isError?: boolean;
+	content: readonly (T | { type: "text"; text: string })[];
+}
+
+export function resultRows<T extends Block>(
+	name: string,
+	args: unknown,
+	content: readonly T[],
+	details: unknown,
+	expanded: boolean,
+): ResultRow<T>[] {
+	const [head, ...rest] = content;
+	if (head?.type !== "text" || !head.text) return [{ content }];
+	let data: Record<string, unknown>;
+	try {
+		data = fields(JSON.parse(head.text));
+	} catch {
+		return [{ content }];
+	}
+	const rows: ResultRow<T>[] = [];
+	const add = (text: string) =>
+		rows.push({ content: [{ type: "text", text }] });
+	switch (name) {
+		case "remote_call": {
+			const ranges = fields(details).calls as CallRange[] | undefined;
+			const calls = fields(args).calls;
+			if (!Array.isArray(ranges) || !Array.isArray(calls)) return [{ content }];
+			let end = 1;
+			for (const [index, range] of ranges.entries()) {
+				if (range.end <= end || range.end > content.length)
+					return [{ content }];
+				const blocks = content.slice(end + 1, range.end);
+				rows.push({
+					title: line(callSummary([calls[index]])),
+					isError: range.isError,
+					// Each image is followed by its full resource URI in the model's content.
+					content: expanded
+						? blocks
+						: blocks.filter((_block, i) => blocks[i - 1]?.type !== "image"),
+				});
+				end = range.end;
+			}
+			if (typeof data.cancelled === "string")
+				rows.push({ title: data.cancelled, isError: true, content: [] });
+			if (end < content.length) rows.push({ content: content.slice(end) });
+			return rows;
+		}
+		case "remote_sessions": {
+			if (!Array.isArray(data.sessions) || !Array.isArray(data.devices))
+				return [{ content }];
+			if (expanded)
+				for (const device of data.devices.map(fields))
+					add(line(device.name, device.platform, device.id));
+			else
+				add(
+					`${data.devices.length} devices, ${data.sessions.length} workspaces`,
+				);
+			for (const session of data.sessions.map(fields)) {
+				const activity = fields(session.activity);
+				add(
+					line(
+						session.agent,
+						session.name,
+						session.device,
+						session.cwd,
+						expanded ? session.id : shortId(session.id),
+						activity.type,
+						list(activity.tools ?? activity.kinds),
+					),
+				);
+			}
+			if (expanded) add(`self: ${data.self}`);
+			break;
+		}
+		case "remote_tools": {
+			if (!Array.isArray(data.tools)) return [{ content }];
+			if (expanded) add(JSON.stringify(data, null, 2));
+			else {
+				add(list(data.tools.map((tool) => fields(tool).name)) || "No tools");
+				const path = fields(data.globalAgents).path;
+				if (typeof path === "string") add(path);
+			}
+			break;
+		}
+		case "remote_launch": {
+			const session = fields(data.session);
+			if (typeof session.id !== "string") return [{ content }];
+			add(line(session.agent, session.device, session.cwd, session.id));
+			break;
+		}
+		case "remote_chat":
+		case "remote_exit":
+			if (typeof data.sessionId !== "string") return [{ content }];
+			if (typeof data.cancelled === "string") add(data.cancelled);
+			break;
+		default:
+			return [{ content }];
+	}
+	if (rest.length) rows.push({ content: rest });
+	return rows;
 }

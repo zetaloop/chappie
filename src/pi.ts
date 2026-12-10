@@ -27,7 +27,7 @@ import { historyText } from "./history.ts";
 import type { Host, Output } from "./host.ts";
 import type { SessionInput } from "./ipc.ts";
 import { localDeliveries, localTools } from "./local.ts";
-import { codemodeRenderer, renderCall } from "./pi-render.ts";
+import { codemodeRenderer, renderCall, renderResult } from "./pi-render.ts";
 import { createMessage, ProviderOutput } from "./provider.ts";
 import { Session } from "./session.ts";
 import { transfer } from "./transfer.ts";
@@ -213,6 +213,7 @@ export default async function chappie(pi: ExtensionAPI): Promise<void> {
 			label: tool.name,
 			description: tool.description,
 			renderCall: renderCall(tool.name),
+			renderResult: renderResult(tool.name),
 			parameters: Type.Unsafe<Record<string, unknown>>(
 				z.toJSONSchema(tool.parameters),
 			),

@@ -13,11 +13,11 @@ export interface DeliveryRecord extends Source {
 	error?: string;
 }
 
-export function toolResultsContent(
-	toolResults: ToolResultMessage[],
+export function toolResultContent(
+	result: ToolResultMessage,
 	sessionId: string,
 ) {
-	return toolResults.flatMap((result) => [
+	return [
 		{
 			type: "text" as const,
 			text: JSON.stringify({
@@ -34,7 +34,7 @@ export function toolResultsContent(
 			mimeType: resource.mimeType,
 			size: resource.size,
 		})),
-	]);
+	];
 }
 
 export function deliveryContent(deliveries: DeliveryRecord[]) {
@@ -49,6 +49,8 @@ export function deliveryContent(deliveries: DeliveryRecord[]) {
 				error: delivery.error,
 			}),
 		},
-		...toolResultsContent(delivery.toolResults, delivery.sessionId),
+		...delivery.toolResults.flatMap((result) =>
+			toolResultContent(result, delivery.sessionId),
+		),
 	]);
 }

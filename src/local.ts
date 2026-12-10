@@ -8,6 +8,7 @@ import { launchDescription, launchInput } from "./launch.ts";
 import { resourceDescriptors } from "./resources.ts";
 import type { Session } from "./session.ts";
 import {
+	type CallRange,
 	callsInput,
 	chatInput,
 	exitInput,
@@ -170,13 +171,15 @@ function textResult(value: unknown, inputs: SessionInput[] = []): NativeResult {
 }
 
 function remoteResult(result: ChatResult | CallResult): NativeResult {
-	const output = toolResult(result, "remote_chat");
+	const ranges: CallRange[] = [];
+	const output = toolResult(result, "remote_chat", ranges);
 	return {
 		content: nativeContent(output.content),
 		...(output.isError ? { isError: true } : {}),
 		...("toolResults" in result
 			? {
 					details: {
+						calls: ranges,
 						resources: result.toolResults.flatMap((result) =>
 							resourceDescriptors(result.details),
 						),

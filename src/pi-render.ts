@@ -3,9 +3,9 @@ import type {
 	ToolRendererResolver,
 	ToolRenderers,
 } from "@earendil-works/pi-coding-agent";
-import { Text, TruncatedText } from "@earendil-works/pi-tui";
+import { Container, Text, TruncatedText } from "@earendil-works/pi-tui";
 import type { NativeTool } from "./local.ts";
-import { toolSummary } from "./presentation.ts";
+import { resultRows, toolSummary } from "./presentation.ts";
 
 export function renderCall(
 	name: string,
@@ -60,5 +60,54 @@ export function codemodeRenderer(tools: NativeTool[]): ToolRendererResolver {
 				return draw(result, options, theme, context);
 			},
 		};
+	};
+}
+
+export function renderResult(
+	name: string,
+): NonNullable<ToolRenderers["renderResult"]> {
+	return (result, { expanded }, theme, context) => {
+		const view = new Container();
+		for (const row of resultRows(
+			name,
+			context.args,
+			result.content,
+			result.details,
+			expanded,
+		)) {
+			if (row.title) {
+				const icon = row.isError
+					? theme.fg("error", "✗")
+					: theme.fg("success", "✓");
+				view.addChild(new TruncatedText(`${icon} ${row.title}`));
+			}
+			const body = row.content
+				.flatMap((block) => (block.type === "text" ? [block.text] : []))
+				.join("\n");
+			if (!body) continue;
+			const text = new Text(
+				theme.fg(
+					(row.isError ?? context.isError) ? "error" : "toolOutput",
+					body,
+				),
+				0,
+				0,
+			);
+			if (expanded) view.addChild(text);
+			else
+				view.addChild({
+					render(width) {
+						const lines = text.render(width);
+						return lines.length > 5
+							? [
+									...lines.slice(0, 5),
+									theme.fg("muted", `… (${lines.length - 5} more lines)`),
+								]
+							: [...lines];
+					},
+					invalidate: () => text.invalidate(),
+				});
+		}
+		return view;
 	};
 }
