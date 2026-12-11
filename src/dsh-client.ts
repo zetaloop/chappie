@@ -1,11 +1,119 @@
 import type { Context } from "@deepseek-ai/cordis";
+import type {} from "@deepseek-ai/dsh-client-locale/client";
+import {
+	CodeBlock,
+	DisclosureRow,
+	IconApiOutlineRegular,
+} from "@deepseek-ai/dsh-client-ui-primitives";
+import type {} from "@deepseek-ai/dsh-client-ui-renderer/client";
+import type {
+	PropsLocale,
+	PropsRenderFactories,
+} from "@deepseek-ai/dsh-client-ui-slots";
+import type { ToolCallViewProps } from "@deepseek-ai/dsh-client-ui-tool/client";
 import type {} from "@deepseek-ai/dsh-client-ui-workspace/client";
 import type { SessionId } from "@deepseek-ai/dsh-session";
+import { Fragment, createElement as h } from "react";
+import { resultRows, toolSummary } from "./presentation.ts";
 
-export const inject = ["uiWorkspace"];
+export const inject = ["uiWorkspace", "slots"];
+
+function ToolRow(
+	props: ToolCallViewProps & PropsRenderFactories & PropsLocale<"conversation">,
+) {
+	const { expanded, toggle } = props.useDisclosure();
+	const name = props.toolName;
+	const raw =
+		props.phase === "result"
+			? props.block.call?.argsRaw
+			: props.phase === "start"
+				? props.block.argsRaw
+				: undefined;
+	let args: unknown;
+	if (raw) {
+		try {
+			args = JSON.parse(raw);
+		} catch {
+			args = undefined;
+		}
+	}
+	const rows =
+		props.phase === "result"
+			? resultRows(name, args, props.block.content, props.block.meta, expanded)
+			: [];
+	const summary = toolSummary(name, args);
+	const first = rows[0]?.content[0];
+	const captions = rows.flatMap((row) =>
+		row.title ? [`${row.isError ? "✗" : "✓"} ${row.title}`] : [],
+	);
+	const code = (code: string, lang?: string) =>
+		h(CodeBlock, {
+			code,
+			lang,
+			copyLabel: props.t("copy"),
+			copiedLabel: props.t("copied"),
+		});
+	return h(
+		DisclosureRow,
+		{
+			icon: h(IconApiOutlineRegular, { size: 14 }),
+			title: name,
+			open: expanded,
+			expandable: props.phase !== "preparing",
+			running: props.phase !== "result",
+			onToggle: toggle,
+			expandOnRowClick: true,
+			collapsedContent: captions.length
+				? captions.join("  ")
+				: summary || (first?.type === "text" && first.text.split("\n", 1)[0]),
+		},
+		expanded && raw && code(raw, "json"),
+		expanded &&
+			rows.map((row, i) => {
+				const text = row.content
+					.flatMap((block) => (block.type === "text" ? [block.text] : []))
+					.join("\n");
+				const images = row.content.flatMap((block) =>
+					block.type === "image" && "attachment" in block
+						? [{ attachment: block.attachment }]
+						: [],
+				);
+				return h(
+					Fragment,
+					{ key: i },
+					row.title &&
+						h("strong", null, `${row.isError ? "✗" : "✓"} ${row.title}`),
+					text && code(text),
+					images.length
+						? props.renderFactorySlot("conversation.images.content", {
+								images,
+								loadImage: props.loadImage,
+								align: "start",
+							})
+						: null,
+				);
+			}),
+	);
+}
 
 export function apply(ctx: Context) {
 	if (location.protocol !== "dsh-app:") return;
+	ctx.slots.inject("tool.call.toolview", function* () {
+		for (const key of [
+			"remote_sessions",
+			"remote_tools",
+			"remote_call",
+			"remote_launch",
+			"remote_chat",
+			"remote_exit",
+			"transfer",
+		]) {
+			yield ctx.slots.register(
+				{ name: "tool.call.toolview", key, locale: "conversation" },
+				ToolRow,
+			);
+		}
+	});
 	const source = new EventSource("/api/chappie/launch");
 	source.onmessage = (event: MessageEvent<SessionId>) =>
 		ctx.uiWorkspace.openSession(event.data);

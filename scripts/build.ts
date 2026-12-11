@@ -39,8 +39,9 @@ await build({
 	platform: "browser",
 	format: "iife",
 	globalName: "client",
+	external: ["react", "@deepseek-ai/dsh-client-ui-primitives"],
 	banner: {
-		js: `window.__ModuleLoader__.load({id:${JSON.stringify(packageJson.name)},factory:()=>{`,
+		js: `window.__ModuleLoader__.load({id:${JSON.stringify(packageJson.name)},factory:(require)=>{`,
 	},
 	footer: { js: "return client;}});" },
 	target: "es2024",
