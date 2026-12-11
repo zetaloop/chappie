@@ -98,6 +98,28 @@ export function resultRows<T extends Block>(
 	expanded: boolean,
 ): ResultRow<T>[] {
 	const [head, ...rest] = content;
+	if (name === "transfer") {
+		const transfer = fields(details);
+		const items = [transfer.resources, transfer.files].flatMap((items) =>
+			Array.isArray(items) ? items.map(fields) : [],
+		);
+		if (items.length)
+			return [
+				...items.map((item) => ({
+					content: [
+						{
+							type: "text" as const,
+							text: line(
+								item.path ?? item.name,
+								item.error ?? `${item.bytes ?? item.size} B`,
+							),
+						},
+					],
+					isError: typeof item.error === "string",
+				})),
+				...(rest.length ? [{ content: rest }] : []),
+			];
+	}
 	if (head?.type !== "text" || !head.text) return [{ content }];
 	let data: Record<string, unknown>;
 	try {

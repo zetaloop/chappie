@@ -22,9 +22,10 @@
 		"@earendil-works/pi-coding-agent": "^1.5.2",
 		"@earendil-works/pi-tui": "^1.5.2",
 		"@modelcontextprotocol/server": "^2.4.0",
-		"@oh-my-pi/pi-ai": "^18.20.2",
-		"@oh-my-pi/pi-coding-agent": "^18.20.2",
-		"@oh-my-pi/pi-utils": "^18.20.2",
+		"@oh-my-pi/pi-ai": "^19.4.10",
+		"@oh-my-pi/pi-coding-agent": "^19.4.10",
+		"@oh-my-pi/pi-tui": "^19.4.10",
+		"@oh-my-pi/pi-utils": "^19.4.10",
 		"@opencode/client": "^2.3.0",
 		"@opencode/plugin": "^2.3.0",
 		"@opentui/solid": "^0.9.1",
@@ -82,6 +83,7 @@
 		"@earendil-works/pi-tui": "*",
 		"@oh-my-pi/pi-ai": "*",
 		"@oh-my-pi/pi-coding-agent": "*",
+		"@oh-my-pi/pi-tui": "^19.4.10",
 		"@oh-my-pi/pi-utils": "*",
 		"@opentui/solid": "^0.9.1",
 		"solid-js": "^1.9.19"
@@ -123,6 +125,9 @@
 			"optional": true
 		},
 		"@oh-my-pi/pi-coding-agent": {
+			"optional": true
+		},
+		"@oh-my-pi/pi-tui": {
 			"optional": true
 		},
 		"@oh-my-pi/pi-utils": {

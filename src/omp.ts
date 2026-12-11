@@ -10,6 +10,7 @@ import type {
 	ProviderConfig,
 } from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
 import type { SessionManager } from "@oh-my-pi/pi-coding-agent/session/session-manager";
+import { jsx } from "@oh-my-pi/pi-tui";
 import { getAgentDir } from "@oh-my-pi/pi-utils";
 import * as z from "zod";
 import { getDirectory, readConfig } from "./config.ts";
@@ -17,6 +18,7 @@ import { historyText } from "./history.ts";
 import type { Host } from "./host.ts";
 import { ipcEndpoint, type SessionInput } from "./ipc.ts";
 import { localTools } from "./local.ts";
+import { resultRows, toolSummary } from "./presentation.ts";
 import { createMessage, ProviderOutput } from "./provider.ts";
 import { Session } from "./session.ts";
 
@@ -186,6 +188,58 @@ export default async function chappie(omp: ExtensionAPI): Promise<void> {
 			label: tool.name,
 			description: tool.description,
 			parameters: z.toJSONSchema(tool.parameters),
+			renderCall(args, { expanded }) {
+				const title = jsx("text", {
+					spans: [
+						{ t: tool.name, s: "toolTitle strong" },
+						{ t: ` ${toolSummary(tool.name, args)}`, s: "accent" },
+					],
+				});
+				return expanded
+					? [
+							title,
+							jsx("code", {
+								lang: "json",
+								text: JSON.stringify(args, null, 2),
+							}),
+						]
+					: title;
+			},
+			renderResult(result, { expanded }, _theme, args) {
+				return resultRows(
+					tool.name,
+					args,
+					result.content,
+					result.details,
+					expanded,
+				).flatMap((row) => {
+					const title = row.title
+						? [
+								jsx("text", {
+									spans: [
+										{
+											t: row.isError ? "✗ " : "✓ ",
+											s: row.isError ? "error" : "success",
+										},
+										{ t: row.title },
+									],
+								}),
+							]
+						: [];
+					const text = row.content
+						.flatMap((block) => (block.type === "text" ? [block.text] : []))
+						.join("\n");
+					return text
+						? [
+								...title,
+								jsx("ansi", {
+									text,
+									preview: expanded ? undefined : { lines: 5 },
+								}),
+							]
+						: title;
+				});
+			},
 			async execute(_id, args, signal, update) {
 				const result = await tool.execute(args, signal, (result) =>
 					update?.({ ...result, details: result.details }),
