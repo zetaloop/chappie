@@ -27,11 +27,10 @@ import { readConfig } from "./config.ts";
 import { historyText } from "./history.ts";
 import type { Host, Output } from "./host.ts";
 import type { SessionInput } from "./ipc.ts";
-import { localDeliveries, localTools } from "./local.ts";
+import { localTools } from "./local.ts";
 import { codemodeRenderer, renderCall, renderResult } from "./pi-render.ts";
 import { createMessage, ProviderOutput } from "./provider.ts";
 import { Session } from "./session.ts";
-import { transfer } from "./transfer.ts";
 
 interface Notice extends Activity {
 	message: string;
@@ -201,7 +200,6 @@ export default async function chappie(pi: ExtensionAPI): Promise<void> {
 	});
 	pi.on("session_shutdown", () => session.close());
 	for (const tool of tools) {
-		if (tool.name === "transfer") continue;
 		pi.registerTool({
 			name: tool.name,
 			label: tool.name,
@@ -219,18 +217,6 @@ export default async function chappie(pi: ExtensionAPI): Promise<void> {
 			},
 		});
 	}
-	pi.registerTool({
-		...transfer,
-		async execute(_id, args, signal, update) {
-			const result = await session.transfer(args, signal, (details) =>
-				update?.({ content: [], details }),
-			);
-			return {
-				...result,
-				content: [...result.content, ...localDeliveries(session)],
-			};
-		},
-	});
 	pi.registerProvider(
 		createChappieProvider((output, input, options) => {
 			const kind = options?.signal ? requests.get(options.signal) : undefined;

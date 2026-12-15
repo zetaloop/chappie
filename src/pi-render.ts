@@ -1,16 +1,28 @@
+import { hostname } from "node:os";
 import { parseStreamingJson } from "@earendil-works/pi-ai";
-import type {
-	ToolRendererResolver,
-	ToolRenderers,
+import {
+	formatSize,
+	type ToolRendererResolver,
+	type ToolRenderers,
 } from "@earendil-works/pi-coding-agent";
 import { Container, Text, TruncatedText } from "@earendil-works/pi-tui";
 import type { NativeTool } from "./local.ts";
 import { resultRows, toolSummary } from "./presentation.ts";
+import { transferTitle } from "./transfer.ts";
 
 export function renderCall(
 	name: string,
 ): NonNullable<ToolRenderers["renderCall"]> {
 	return (args, theme, context) => {
+		if (name === "transfer") {
+			const header = new Text(
+				theme.fg("toolTitle", theme.bold(transferTitle(args, hostname()))),
+				0,
+				0,
+			);
+			context.state.header = header;
+			return header;
+		}
 		const title = theme.fg("toolTitle", theme.bold(name));
 		if (context.expanded && args && Object.keys(args).length) {
 			return new Text(
@@ -68,12 +80,21 @@ export function renderResult(
 ): NonNullable<ToolRenderers["renderResult"]> {
 	return (result, { expanded }, theme, context) => {
 		const view = new Container();
+		if (name === "transfer" && result.details?.device) {
+			const title = transferTitle(
+				context.args,
+				result.details.device,
+				result.details,
+			);
+			context.state.header?.setText(theme.fg("toolTitle", theme.bold(title)));
+		}
 		for (const row of resultRows(
 			name,
 			context.args,
 			result.content,
 			result.details,
 			expanded,
+			(bytes) => theme.fg("dim", formatSize(bytes)),
 		)) {
 			if (row.title) {
 				const icon = row.isError

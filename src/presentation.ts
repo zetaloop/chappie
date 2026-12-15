@@ -1,4 +1,6 @@
+import type { TransferDetails } from "./files.ts";
 import type { CallRange } from "./tools.ts";
+import { transferRows } from "./transfer.ts";
 
 function fields(value: unknown): Record<string, unknown> {
 	return value && typeof value === "object" && !Array.isArray(value)
@@ -96,29 +98,16 @@ export function resultRows<T extends Block>(
 	content: readonly T[],
 	details: unknown,
 	expanded: boolean,
+	formatSize: (bytes: number) => string = (bytes) => `${bytes} B`,
 ): ResultRow<T>[] {
 	const [head, ...rest] = content;
 	if (name === "transfer") {
-		const transfer = fields(details);
-		const items = [transfer.resources, transfer.files].flatMap((items) =>
-			Array.isArray(items) ? items.map(fields) : [],
-		);
-		if (items.length)
-			return [
-				...items.map((item) => ({
-					content: [
-						{
-							type: "text" as const,
-							text: line(
-								item.path ?? item.name,
-								item.error ?? `${item.bytes ?? item.size} B`,
-							),
-						},
-					],
-					isError: typeof item.error === "string",
-				})),
-				...(rest.length ? [{ content: rest }] : []),
-			];
+		const transfer = details as TransferDetails | undefined;
+		if (!transfer?.device) return [{ content }];
+		return [
+			...transferRows(args, transfer, formatSize),
+			...(rest.length ? [{ content: rest }] : []),
+		];
 	}
 	if (head?.type !== "text" || !head.text) return [{ content }];
 	let data: Record<string, unknown>;

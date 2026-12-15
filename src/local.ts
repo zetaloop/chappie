@@ -115,10 +115,6 @@ export function mcpTool({ name, description, parameters }: NativeTool) {
 	};
 }
 
-export function localDeliveries(session: Session): Content[] {
-	return nativeContent(deliveryContent(session.deliveries()));
-}
-
 function tool<S extends z.ZodObject>(
 	name: string,
 	description: string,
@@ -148,7 +144,10 @@ function tool<S extends z.ZodObject>(
 			);
 			return {
 				...result,
-				content: [...result.content, ...localDeliveries(session)],
+				content: [
+					...result.content,
+					...nativeContent(deliveryContent(session.deliveries())),
+				],
 			};
 		},
 	};
