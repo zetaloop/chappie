@@ -19,6 +19,7 @@ import type {
 	AssistantMessage,
 	Host,
 	Output,
+	ToolInfo,
 	ToolResultMessage,
 } from "./host.ts";
 import type {
@@ -44,6 +45,7 @@ interface ActiveRequest {
 	request: RemoteRequest;
 	session: SessionDescription;
 	message: AssistantMessage;
+	tools: ToolInfo[];
 	completed: boolean;
 	error?: string;
 	cancelled: string | undefined;
@@ -56,7 +58,7 @@ export class Session {
 	readonly #config: Config;
 	readonly #syncs = new Map<number, PromiseWithResolvers<void>>();
 	readonly #stores = new Map<string, PromiseWithResolvers<void>>();
-	readonly #ready = new Set<PromiseWithResolvers<void>>();
+	readonly #ready = new Set<PromiseWithResolvers<ToolInfo[]>>();
 	readonly #generations = new Map<
 		string,
 		{ output: Output; request: ModelRequest }
@@ -70,7 +72,7 @@ export class Session {
 	readonly #indicator?: ConnectionIndicator;
 	readonly #receivedDeliveries: DeliveryRecord[] = [];
 	#connection: Client | undefined;
-	#output: Output | undefined;
+	#primary: { output: Output; tools: ToolInfo[] } | undefined;
 	#idleTimer: NodeJS.Timeout | undefined;
 	#active: ActiveRequest | undefined;
 	#nextRequestId = 1;
@@ -207,20 +209,21 @@ export class Session {
 		return { sessionId, ...result };
 	}
 
-	async ready(signal: AbortSignal): Promise<void> {
+	async #catalog(signal: AbortSignal): Promise<ToolInfo[]> {
 		signal.throwIfAborted();
-		if (!this.#host?.active())
-			throw new Error("The requested session is no longer active");
-		if (this.#generations.size || (this.#output && !this.#output.closed))
-			return;
-		const completion = Promise.withResolvers<void>();
+		if (this.#generations.size) return [];
+		if (this.#primary && !this.#primary.output.closed)
+			return this.#primary.tools;
+		// A running tool can inspect its own session before the next model step.
+		if (this.#active) return this.#active.tools;
+		const completion = Promise.withResolvers<ToolInfo[]>();
 		using _abort = addAbortListener(signal, () =>
 			completion.reject(signal.reason),
 		);
 		this.#ready.add(completion);
 		try {
 			this.#wake();
-			await completion.promise;
+			return await completion.promise;
 		} finally {
 			this.#ready.delete(completion);
 		}
@@ -261,7 +264,7 @@ export class Session {
 
 	#waitForRemote(): void {
 		const minutes = this.#config.idleReminderMinutes ?? 10;
-		const output = this.#output;
+		const output = this.#primary?.output;
 		if (!minutes || !output || output.closed) return;
 		if (this.#idleTimer) {
 			this.#idleTimer.refresh();
@@ -281,18 +284,18 @@ export class Session {
 		this.#idleTimer = undefined;
 	}
 
-	async start(output: Output): Promise<void> {
+	async start(output: Output, tools: ToolInfo[]): Promise<void> {
 		const connection = this.#connection;
 		if (!this.#host?.active() || !connection) {
 			throw new Error("Chappie is not active for this session");
 		}
-		if (this.#output && !this.#output.closed) {
+		if (this.#primary && !this.#primary.output.closed) {
 			throw new Error("Chappie already has an active provider request");
 		}
 
 		this.#starting = false;
-		this.#output = output;
-		for (const pending of this.#ready) pending.resolve();
+		this.#primary = { output, tools };
+		for (const pending of this.#ready) pending.resolve(tools);
 		try {
 			await connection.connect();
 			if (output.closed) return;
@@ -303,9 +306,9 @@ export class Session {
 			await this.#dispatch();
 			await output.finished;
 		} finally {
-			if (this.#output === output) {
+			if (this.#primary?.output === output) {
 				this.#clearIdleTimer();
-				this.#output = undefined;
+				this.#primary = undefined;
 			}
 		}
 	}
@@ -318,7 +321,7 @@ export class Session {
 		const id = randomUUID();
 		this.#starting = false;
 		this.#generations.set(id, { output, request });
-		for (const pending of this.#ready) pending.resolve();
+		for (const pending of this.#ready) pending.resolve([]);
 		try {
 			await connection.connect();
 			if (output.closed) return;
@@ -461,11 +464,11 @@ export class Session {
 			for (const request of this.#queue)
 				void this.#sendError(request.id, error.message).catch(() => {});
 		}
-		this.#output?.fail(error, true);
+		this.#primary?.output.fail(error, true);
 		for (const { output } of this.#generations.values())
 			output.fail(error, true);
 		this.#generations.clear();
-		this.#output = undefined;
+		this.#primary = undefined;
 		this.#active = undefined;
 		this.#queue.length = 0;
 		this.#starting = false;
@@ -505,7 +508,7 @@ export class Session {
 					this.#rejectReady(error);
 					this.#rejectSyncs(error);
 					this.#rejectStores(error);
-					if (this.#output && !this.#output.closed) this.#output.fail(error);
+					this.#primary?.output.fail(error);
 					for (const { output } of this.#generations.values())
 						output.fail(error);
 					this.#active = undefined;
@@ -597,7 +600,7 @@ export class Session {
 			case "inspect":
 				await this.#reply(message.id, async (signal) => {
 					const host = this.#target(message.sessionId);
-					const tools = await host.inspect(signal);
+					const tools = await this.#catalog(signal);
 					const environment = message.environment
 						? await host.environment(signal)
 						: undefined;
@@ -867,12 +870,12 @@ export class Session {
 
 	async #dispatch(): Promise<void> {
 		while (!this.#active && !this.#generations.size) {
-			const output = this.#output;
-			if (!output || output.closed) {
+			if (!this.#primary || this.#primary.output.closed) {
 				this.#wake();
 				return;
 			}
 
+			const { output, tools } = this.#primary;
 			const request = this.#queue.shift();
 			if (!request) return;
 			output.message.chappie = source(
@@ -896,6 +899,7 @@ export class Session {
 				request,
 				session: this.#description(),
 				message: output.message,
+				tools,
 				completed: false,
 				cancelled: undefined,
 				toolResults: [],
@@ -916,7 +920,7 @@ export class Session {
 		if (
 			this.#starting ||
 			this.#generations.size ||
-			this.#output ||
+			this.#primary ||
 			this.#active ||
 			(this.#queue.length === 0 && this.#ready.size === 0) ||
 			!this.#host?.isIdle()

@@ -24,13 +24,7 @@ import * as z from "zod";
 import { type Config, readConfig } from "./config.ts";
 import { desktopLaunch } from "./dsh-launch.ts";
 import { historyText } from "./history.ts";
-import type {
-	Content,
-	Host,
-	Output,
-	ToolInfo,
-	ToolResultMessage,
-} from "./host.ts";
+import type { Content, Host, Output, ToolResultMessage } from "./host.ts";
 import type { SessionInput } from "./ipc.ts";
 import { definitions, localTools } from "./local.ts";
 import {
@@ -61,7 +55,6 @@ class DshSession implements Host {
 	readonly ctx: Context;
 	readonly tools;
 	incoming: SessionInput[] = [];
-	catalog: ToolInfo[] = [];
 	output?: Output;
 	pending = Promise.resolve();
 	#results: ToolResultMessage[] = [];
@@ -92,10 +85,6 @@ class DshSession implements Host {
 	}
 	isIdle() {
 		return this.agent.status === "idle";
-	}
-	async inspect(signal: AbortSignal) {
-		await this.session.ready(signal);
-		return this.catalog;
 	}
 	async environment(signal: AbortSignal) {
 		const registry =
@@ -270,14 +259,11 @@ class DshSession implements Host {
 					signal,
 				);
 				output = response;
-				if (!options.purpose) {
-					this.catalog = options.tools ?? [];
-					this.output = response;
-				}
+				if (!options.purpose) this.output = response;
 				void (
 					options.purpose
 						? this.session.generate(response, { kind: options.purpose, input })
-						: this.session.start(response)
+						: this.session.start(response, options.tools ?? [])
 				).catch((error) => response.fail(error));
 			},
 		});

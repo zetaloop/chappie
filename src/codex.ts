@@ -21,7 +21,6 @@ import type {
 import type { SessionInput } from "./ipc.ts";
 import { definitions, localTools } from "./local.ts";
 import {
-	type ResponseDefinition,
 	ResponsesOutput,
 	type ResponsesRequest,
 	responseContent,
@@ -182,7 +181,6 @@ class CodexSession implements Host {
 	thread: Thread;
 	turn: string | undefined;
 	output: Output | undefined;
-	catalog: ResponseDefinition[] | undefined;
 
 	constructor(thread: Thread, connection: Connection, config: Config) {
 		this.thread = thread;
@@ -216,11 +214,6 @@ class CodexSession implements Host {
 			this.thread.status.type === "idle" ||
 			this.thread.status.type === "systemError"
 		);
-	}
-
-	async inspect(signal: AbortSignal) {
-		await this.session.ready(signal);
-		return (this.catalog ?? []).map(({ wire: _wire, ...tool }) => tool);
 	}
 
 	async environment(signal: AbortSignal): Promise<Environment> {
@@ -515,7 +508,7 @@ class CodexSession implements Host {
 			}
 			return;
 		}
-		this.catalog = responseTools(request.tools ?? []).map((tool) => {
+		const catalog = responseTools(request.tools ?? []).map((tool) => {
 			const local = ["chappie", "mcp__chappie"].includes(
 				tool.wire.namespace ?? "",
 			)
@@ -523,10 +516,13 @@ class CodexSession implements Host {
 				: undefined;
 			return local ? { ...tool, name: local.name } : tool;
 		});
-		const output = new ResponsesOutput(request, this.catalog, response, signal);
+		const output = new ResponsesOutput(request, catalog, response, signal);
 		this.output = output;
 		try {
-			await this.session.start(output);
+			await this.session.start(
+				output,
+				catalog.map(({ wire: _wire, ...tool }) => tool),
+			);
 		} catch (error) {
 			output.fail(error);
 		}
@@ -578,7 +574,6 @@ class CodexSession implements Host {
 		this.#results.clear();
 		this.#seenInputs.clear();
 		this.#desktopTurn = undefined;
-		this.catalog = undefined;
 		await this.session.settled(
 			turn.error ? new Error(turn.error.message) : undefined,
 		);

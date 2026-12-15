@@ -6,6 +6,7 @@ import {
 	type AssistantMessage,
 	createAssistantMessageEventStream,
 	createProvider,
+	getCurrentTools,
 	type Model,
 	type StreamOptions,
 	type TranscriptContext,
@@ -64,13 +65,6 @@ export default async function chappie(pi: ExtensionAPI): Promise<void> {
 		},
 		active: () => model?.provider === "chappie",
 		isIdle: () => current().isIdle(),
-		inspect() {
-			const active = new Set(pi.getActiveTools());
-			return pi
-				.getAllTools()
-				.filter((tool) => active.has(tool.name))
-				.map((tool) => ({ ...tool, parameters: { ...tool.parameters } }));
-		},
 		async environment() {
 			const path = resolve(getAgentDir(), "AGENTS.md");
 			let globalAgents: { path: string } | undefined;
@@ -240,9 +234,18 @@ export default async function chappie(pi: ExtensionAPI): Promise<void> {
 	pi.registerProvider(
 		createChappieProvider((output, input, options) => {
 			const kind = options?.signal ? requests.get(options.signal) : undefined;
-			return kind
-				? session.generate(output, { kind, input })
-				: session.start(output);
+			if (kind) return session.generate(output, { kind, input });
+			const registered = new Map(
+				pi.getAllTools().map((tool) => [tool.name, tool]),
+			);
+			return session.start(
+				output,
+				getCurrentTools(input.messages).map((tool) => ({
+					...registered.get(tool.name),
+					...tool,
+					parameters: { ...tool.parameters },
+				})),
+			);
 		}),
 	);
 }

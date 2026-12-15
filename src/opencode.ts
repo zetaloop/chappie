@@ -27,7 +27,6 @@ import type {
 	Environment,
 	Host,
 	Output,
-	ToolInfo,
 	ToolResultMessage,
 } from "./host.ts";
 import type { SessionInput } from "./ipc.ts";
@@ -61,7 +60,6 @@ class OpenSession implements Host {
 	info: SessionInfo;
 	busy = false;
 	output: Output | undefined;
-	catalog: ToolInfo[] | undefined;
 
 	constructor(
 		info: SessionInfo,
@@ -95,10 +93,6 @@ class OpenSession implements Host {
 	}
 	isIdle(): boolean {
 		return !this.busy;
-	}
-	async inspect(signal: AbortSignal): Promise<ToolInfo[]> {
-		await this.session.ready(signal);
-		return this.catalog ?? [];
 	}
 	async environment(): Promise<Environment> {
 		const path = join(
@@ -227,7 +221,6 @@ class OpenSession implements Host {
 	async settled(error?: Error): Promise<void> {
 		if (this.output) return;
 		this.busy = false;
-		this.catalog = undefined;
 		await this.session.settled(error);
 	}
 	async stream(options: LanguageModelV3CallOptions) {
@@ -236,20 +229,14 @@ class OpenSession implements Host {
 		const generation = kind !== "primary";
 		if (!generation) await this.#step?.promise;
 		options.abortSignal?.throwIfAborted();
-		if (!generation) {
-			this.#step = Promise.withResolvers<void>();
-			this.catalog = (options.tools ?? []).flatMap((tool) =>
-				tool.type === "function"
-					? [
-							{
-								name: tool.name,
-								description: tool.description ?? "",
-								parameters: { ...tool.inputSchema },
-							},
-						]
-					: [],
-			);
-		}
+		if (!generation) this.#step = Promise.withResolvers<void>();
+		const tools = (options.tools ?? [])
+			.filter((tool) => tool.type === "function")
+			.map((tool) => ({
+				name: tool.name,
+				description: tool.description ?? "",
+				parameters: { ...tool.inputSchema },
+			}));
 		let cancelled = false;
 		let output: Output | undefined;
 		const native = new ReadableStream<LanguageModelV3StreamPart>({
@@ -276,7 +263,7 @@ class OpenSession implements Host {
 					void (
 						generation
 							? this.session.generate(response, { kind, input })
-							: this.session.start(response)
+							: this.session.start(response, tools)
 					).catch((error: unknown) => response.fail(error));
 				});
 			},
@@ -495,7 +482,6 @@ export default {
 				const state = await get(id);
 				if (event.type === "session.model.selected") {
 					state.info.model = event.data.model;
-					state.catalog = undefined;
 					state.session.update();
 				} else if (event.type === "session.renamed") {
 					state.info.title = event.data.title;

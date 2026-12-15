@@ -49,13 +49,6 @@ export default async function chappie(omp: ExtensionAPI): Promise<void> {
 		},
 		active: () => context?.model?.provider === "chappie",
 		isIdle: () => current().isIdle(),
-		inspect() {
-			const active = new Set(omp.getActiveTools());
-			return omp
-				.getAllTools()
-				.filter((tool) => active.has(tool.name))
-				.map((tool) => ({ ...tool, parameters: toolWireSchema(tool) }));
-		},
 		async environment() {
 			const path = resolve(getAgentDir(), "AGENTS.md");
 			let globalAgents: { path: string } | undefined;
@@ -93,7 +86,12 @@ export default async function chappie(omp: ExtensionAPI): Promise<void> {
 			}
 			const inputs: SessionInput[] = [];
 			for (const entry of entries.reverse()) {
-				if (entry.type !== "message" || entry.message.role !== "user") continue;
+				if (
+					entry.type !== "message" ||
+					entry.message.role !== "user" ||
+					entry.message.attribution === "agent"
+				)
+					continue;
 				const message = entry.message as UserMessage;
 				inputs.push({ id: entry.id, sessionId: store.getSessionId(), message });
 			}
@@ -103,10 +101,8 @@ export default async function chappie(omp: ExtensionAPI): Promise<void> {
 			inputCursor = context?.sessionManager.getLeafId() ?? null;
 		},
 		wake() {
-			omp.sendMessage(
-				{ customType: "chappie.request", content: "", display: false },
-				{ triggerTurn: true, deliverAs: "nextTurn" },
-			);
+			// Agent prompts run before_agent_start; hidden continuations skip tool preparation.
+			return omp.sendUserMessage("", { attribution: "agent" });
 		},
 		abort: () => current().abort(),
 		status(status) {
@@ -158,15 +154,7 @@ export default async function chappie(omp: ExtensionAPI): Promise<void> {
 		update(ctx);
 		session.resetInputs();
 	});
-	omp.on("context", (event) => ({
-		messages: host.active()
-			? []
-			: event.messages.filter(
-					(message) =>
-						message.role !== "custom" ||
-						message.customType !== "chappie.request",
-				),
-	}));
+	omp.on("context", () => (host.active() ? { messages: [] } : undefined));
 	omp.on("message_start", (_event, ctx) => {
 		context = ctx;
 	});
@@ -274,7 +262,14 @@ export default async function chappie(omp: ExtensionAPI): Promise<void> {
 				void (
 					options?.codexCompaction
 						? session.generate(output, { kind: "compaction", input: context })
-						: session.start(output)
+						: session.start(
+								output,
+								(context.tools ?? []).map((tool) => ({
+									name: tool.name,
+									description: tool.description,
+									parameters: toolWireSchema(tool),
+								})),
+							)
 				).catch((error: unknown) => output.fail(error));
 			});
 			return stream;

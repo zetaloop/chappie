@@ -10,7 +10,6 @@ import type {
 	Environment,
 	Host,
 	Output,
-	ToolInfo,
 	ToolResultMessage,
 } from "./host.ts";
 import type { SessionInput } from "./ipc.ts";
@@ -227,7 +226,6 @@ if (!id || !cwd || !model) throw new Error("Missing Claude Code session");
 let bound = false;
 let turn: string | undefined;
 let output: Output | undefined;
-let catalog: ToolInfo[] = [];
 const incoming: SessionInput[] = [];
 const localDetails = new Map<string, unknown>();
 const pending = new Map<
@@ -259,10 +257,6 @@ const host: Host = {
 	}),
 	active: () => bound && model === "remote",
 	isIdle: () => !turn,
-	async inspect(signal) {
-		await session.ready(signal);
-		return catalog;
-	},
 	async environment(signal): Promise<Environment> {
 		const skills = await command<{ name: string; source: string }[]>(
 			"environment",
@@ -325,7 +319,6 @@ const server = createServer(async (req, res) => {
 					output = undefined;
 					localDetails.clear();
 					turn = undefined;
-					catalog = [];
 				}
 				({ id, cwd, model } = data);
 				session.update();
@@ -385,13 +378,13 @@ const server = createServer(async (req, res) => {
 					await session.generate(response, { kind: "generation", input });
 					return;
 				}
-				catalog = (input.tools ?? []).map((t) => ({
+				const catalog = (input.tools ?? []).map((t) => ({
 					name: t.name,
 					description: t.description ?? "",
 					parameters: t.input_schema,
 				}));
 				output = response;
-				await session.start(response);
+				await session.start(response, catalog);
 				return;
 			}
 			default:

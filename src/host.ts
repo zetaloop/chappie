@@ -76,7 +76,6 @@ export interface Host {
 	describe(): Omit<SessionDescription, "activity">;
 	active(): boolean;
 	isIdle(): boolean;
-	inspect(signal: AbortSignal): ToolInfo[] | Promise<ToolInfo[]>;
 	environment(signal: AbortSignal): Promise<Environment>;
 	history(signal: AbortSignal): Promise<string>;
 	inputs(): SessionInput[];
