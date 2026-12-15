@@ -58,8 +58,13 @@ export function transferRows(
 	});
 }
 
-function displayPath(path: string): string {
-	return path.startsWith("chappie://")
-		? decodeURIComponent(path.slice(path.lastIndexOf("/") + 1))
-		: path;
+export function displayPath(path: string): string {
+	if (!path.startsWith("chappie://")) return path;
+	const name = path.slice(path.lastIndexOf("/") + 1);
+	try {
+		return decodeURIComponent(name);
+	} catch {
+		// A streaming argument can end midway through an encoded character.
+		return name;
+	}
 }

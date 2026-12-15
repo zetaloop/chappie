@@ -1,6 +1,6 @@
 import type { TransferDetails } from "./files.ts";
 import type { CallRange } from "./tools.ts";
-import { transferRows } from "./transfer.ts";
+import { displayPath, transferRows } from "./transfer.ts";
 
 function fields(value: unknown): Record<string, unknown> {
 	return value && typeof value === "object" && !Array.isArray(value)
@@ -8,15 +8,15 @@ function fields(value: unknown): Record<string, unknown> {
 		: {};
 }
 
-function shortId(value: unknown): string {
-	if (typeof value !== "string") return "";
-	return value.length > 8 ? `…${value.slice(-8)}` : value;
+function workspace(session: Record<string, unknown>): string {
+	if (!session.device) return "";
+	return line(`@${session.device}${session.name ? `/${session.name}` : ""}`);
 }
 
-function list(value: unknown): string {
-	return Array.isArray(value)
-		? value.filter((item) => typeof item === "string").join(", ")
-		: "";
+function list(value: unknown, format?: (item: string) => string): string {
+	if (!Array.isArray(value)) return "";
+	const items = value.filter((item) => typeof item === "string");
+	return (format ? items.map(format) : items).join(", ");
 }
 
 function line(...parts: unknown[]): string {
@@ -46,37 +46,21 @@ function callSummary(value: unknown): string {
 
 export function toolSummary(name: string, value: unknown): string {
 	const args = fields(value);
-	const session = shortId(args.sessionId);
-	const target = session ? `→ ${session}` : "";
 	switch (name) {
 		case "remote_launch":
-			return line(
-				args.agent,
-				args.mode && `(${args.mode})`,
-				args.cwd,
-				args.device && `→ ${shortId(args.device)}`,
-			);
+			return line(args.agent, args.mode && `(${args.mode})`, args.cwd);
 		case "remote_tools":
-			return line(target, list(args.names));
+			return line(list(args.names));
 		case "remote_call":
-			return line(target, callSummary(args.calls));
+			return line(callSummary(args.calls));
 		case "remote_chat":
 		case "remote_exit":
-			return line(
-				target,
-				args.replyTo && `reply ${shortId(args.replyTo)}`,
-				args.text,
-			);
+			return line(args.replyTo && "reply", args.text);
 		case "transfer": {
-			const paths = list(args.paths);
-			if (args.from) {
-				const from = fields(args.from);
-				return line(shortId(from.sessionId), list(from.paths), "→", paths);
-			}
-			if (args.to) {
-				const to = fields(args.to);
-				return line(paths, "→", shortId(to.sessionId), list(to.paths));
-			}
+			const paths = list(args.paths, displayPath);
+			if (args.from)
+				return line(list(fields(args.from).paths, displayPath), "→", paths);
+			if (args.to) return line(paths, "→", list(fields(args.to).paths));
 			return line(args.files && "Attachments →", paths);
 		}
 		default:
@@ -147,44 +131,81 @@ export function resultRows<T extends Block>(
 		case "remote_sessions": {
 			if (!Array.isArray(data.sessions) || !Array.isArray(data.devices))
 				return [{ content }];
-			if (expanded)
-				for (const device of data.devices.map(fields))
-					add(line(device.name, device.platform, device.id));
-			else
+			const devices = Map.groupBy(data.devices.map(fields), (d) => d.name);
+			const sessions = Map.groupBy(data.sessions.map(fields), (s) => s.device);
+			if (!expanded) {
+				const count = (n: number, label: string) =>
+					`${n} ${label}${n === 1 ? "" : "s"}`;
 				add(
-					`${data.devices.length} devices, ${data.sessions.length} workspaces`,
+					`${count(data.devices.length, "device")}, ${count(data.sessions.length, "workspace")}`,
 				);
-			for (const session of data.sessions.map(fields)) {
-				const activity = fields(session.activity);
-				add(
-					line(
-						session.agent,
-						session.name,
-						session.device,
-						session.cwd,
-						expanded ? session.id : shortId(session.id),
+			}
+			for (const name of new Set([...devices.keys(), ...sessions.keys()])) {
+				add(line(name));
+				if (expanded)
+					for (const device of devices.get(name) ?? [])
+						add(`  ${line(device.platform, device.id)}`);
+				for (const session of sessions.get(name) ?? []) {
+					const activity = fields(session.activity);
+					const status = line(
 						activity.type,
 						list(activity.tools ?? activity.kinds),
-					),
-				);
+					);
+					const label = line(session.agent, session.name);
+					add(
+						`  ${label}  ${line(session.cwd)}${status ? `  (${status})` : ""}`,
+					);
+					if (expanded) add(`    ${line(session.id, session.model)}`);
+				}
 			}
 			if (expanded) add(`self: ${data.self}`);
 			break;
 		}
 		case "remote_tools": {
 			if (!Array.isArray(data.tools)) return [{ content }];
-			if (expanded) add(JSON.stringify(data, null, 2));
-			else {
-				add(list(data.tools.map((tool) => fields(tool).name)) || "No tools");
-				const path = fields(data.globalAgents).path;
-				if (typeof path === "string") add(path);
+			const tools = data.tools.map(fields);
+			const session = fields(data.session);
+			if (expanded) {
+				add(
+					line(session.agent, session.cwd, session.model, workspace(session)),
+				);
+				if (!tools.length) add("No tools");
+				for (const { name, description, parameters, ...extra } of tools) {
+					add(
+						`${name}\n${description}\n${JSON.stringify(parameters, null, 2)}`,
+					);
+					if (Object.keys(extra).length) add(JSON.stringify(extra, null, 2));
+				}
+				if (Array.isArray(data.skills) && data.skills.length)
+					add(JSON.stringify(data.skills, null, 2));
+			} else if (tools.length && Array.isArray(fields(args).names)) {
+				if (session.device) add(workspace(session));
+				for (const tool of tools)
+					add(line(tool.name, String(tool.description).split("\n", 1)[0]));
+			} else {
+				add(
+					line(
+						list(tools.map((tool) => tool.name)) || "No tools",
+						workspace(session),
+					),
+				);
 			}
+			const path = fields(data.globalAgents).path;
+			if (typeof path === "string") add(path);
 			break;
 		}
 		case "remote_launch": {
 			const session = fields(data.session);
 			if (typeof session.id !== "string") return [{ content }];
-			add(line(session.agent, session.device, session.cwd, session.id));
+			const input = fields(args);
+			add(
+				line(
+					input.agent !== session.agent && session.agent,
+					input.cwd !== session.cwd && session.cwd,
+					workspace(session),
+				),
+			);
+			if (expanded) add(line(session.id, session.model));
 			break;
 		}
 		case "remote_chat":
