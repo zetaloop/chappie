@@ -43,9 +43,10 @@ function ToolRow(
 			: [];
 	const summary = toolSummary(name, args);
 	const first = rows[0]?.content[0];
-	const captions = rows.flatMap((row) =>
-		row.title ? [`${row.isError ? "✗" : "✓"} ${row.title}`] : [],
-	);
+	const captions = rows.flatMap((row) => {
+		if (name !== "remote_call" || row.isError === undefined) return [];
+		return [`${row.isError ? "✗" : "✓"} ${row.title ?? summary}`];
+	});
 	const code = (code: string, lang?: string) =>
 		h(CodeBlock, {
 			code,

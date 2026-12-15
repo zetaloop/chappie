@@ -31,7 +31,7 @@ export function renderCall(
 				0,
 			);
 		}
-		const summary = toolSummary(name, args);
+		const summary = toolSummary(name, args, "rows");
 		return new TruncatedText(
 			summary ? `${title} ${theme.fg("muted", summary)}` : title,
 		);
@@ -100,7 +100,10 @@ export function renderResult(
 				const icon = row.isError
 					? theme.fg("error", "✗")
 					: theme.fg("success", "✓");
-				view.addChild(new TruncatedText(`${icon} ${row.title}`));
+				const summary = row.summary
+					? theme.fg("muted", `  ${row.summary}`)
+					: "";
+				view.addChild(new TruncatedText(`${icon} ${row.title}${summary}`));
 			}
 			const body = row.content
 				.flatMap((block) => (block.type === "text" ? [block.text] : []))

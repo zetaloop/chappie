@@ -181,7 +181,7 @@ export default async function chappie(omp: ExtensionAPI): Promise<void> {
 				const title = jsx("text", {
 					spans: [
 						{ t: tool.name, s: "toolTitle strong" },
-						{ t: ` ${toolSummary(tool.name, args)}`, s: "accent" },
+						{ t: ` ${toolSummary(tool.name, args, "rows")}`, s: "accent" },
 					],
 				});
 				return expanded
@@ -211,7 +211,11 @@ export default async function chappie(omp: ExtensionAPI): Promise<void> {
 											s: row.isError ? "error" : "success",
 										},
 										{ t: row.title },
+										...(row.summary
+											? [{ t: `  ${row.summary}`, s: "muted" }]
+											: []),
 									],
+									wrap: "none",
 								}),
 							]
 						: [];

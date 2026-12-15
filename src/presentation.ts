@@ -28,31 +28,44 @@ function line(...parts: unknown[]): string {
 }
 
 function callSummary(value: unknown): string {
-	if (!Array.isArray(value)) return "";
-	const calls = value.map(fields);
-	const names = list(calls.map((call) => call.name));
-	if (calls.length !== 1) return names;
-	const args = Object.entries(fields(calls[0]?.arguments));
+	const call = fields(value);
+	const input = fields(call.arguments);
+	if (typeof call.name === "string" && (input.sessionId || input.device)) {
+		const summary = toolSummary(call.name, input);
+		if (summary) return line(call.name, summary);
+	}
+	const args = Object.entries(input);
 	const values = args.map(([key, arg]) => {
-		const text = Array.isArray(arg)
-			? "[…]"
-			: arg !== null && typeof arg === "object"
-				? "{…}"
-				: String(arg);
+		let text: string;
+		if (Array.isArray(arg)) text = "[…]";
+		else if (arg !== null && typeof arg === "object") text = "{…}";
+		else if (typeof arg === "string" && arg.includes("\n"))
+			text = `${arg.split("\n", 1)[0]} …`;
+		else text = String(arg);
 		return args.length === 1 ? text : `${key}=${text}`;
 	});
-	return [names, ...values].join(" ");
+	return line(call.name, ...values);
 }
 
-export function toolSummary(name: string, value: unknown): string {
+export function toolSummary(
+	name: string,
+	value: unknown,
+	layout: "inline" | "rows" = "inline",
+): string {
 	const args = fields(value);
 	switch (name) {
 		case "remote_launch":
 			return line(args.agent, args.mode && `(${args.mode})`, args.cwd);
 		case "remote_tools":
 			return line(list(args.names));
-		case "remote_call":
-			return line(callSummary(args.calls));
+		case "remote_call": {
+			const calls = args.calls;
+			if (!Array.isArray(calls) || !calls.length) return "";
+			if (calls.length === 1) return callSummary(calls[0]);
+			return layout === "rows"
+				? `${calls.length} calls`
+				: list(calls.map((call) => fields(call).name));
+		}
 		case "remote_chat":
 		case "remote_exit":
 			return line(args.replyTo && "reply", args.text);
@@ -72,6 +85,7 @@ type Block = { type: string; text?: string };
 
 export interface ResultRow<T extends Block> {
 	title?: string;
+	summary?: string;
 	isError?: boolean;
 	content: readonly (T | { type: "text"; text: string })[];
 }
@@ -108,19 +122,27 @@ export function resultRows<T extends Block>(
 			const ranges = fields(details).calls as CallRange[] | undefined;
 			const calls = fields(args).calls;
 			if (!Array.isArray(ranges) || !Array.isArray(calls)) return [{ content }];
+			const batch = calls.length > 1;
 			let end = 1;
 			for (const [index, range] of ranges.entries()) {
 				if (range.end <= end || range.end > content.length)
 					return [{ content }];
 				const blocks = content.slice(end + 1, range.end);
-				rows.push({
-					title: line(callSummary([calls[index]])),
-					isError: range.isError,
+				const row: ResultRow<T> = { isError: range.isError, content: blocks };
+				if (expanded || batch) row.title = callSummary(calls[index]);
+				if (!expanded) {
 					// Each image is followed by its full resource URI in the model's content.
-					content: expanded
-						? blocks
-						: blocks.filter((_block, i) => blocks[i - 1]?.type !== "image"),
-				});
+					row.content = blocks.filter(
+						(_block, i) => blocks[i - 1]?.type !== "image",
+					);
+					if (batch && !range.isError) {
+						const text =
+							row.content.length === 1 && row.content[0]?.text?.trim();
+						if (text && !text.includes("\n")) row.summary = line(text);
+						row.content = row.content.filter((block) => block.type !== "text");
+					}
+				}
+				rows.push(row);
 				end = range.end;
 			}
 			if (typeof data.cancelled === "string")
