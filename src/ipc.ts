@@ -423,7 +423,7 @@ function networkEndpoint(value: string): NetworkEndpoint {
 
 export async function prepareUnixSocket(endpoint: string): Promise<void> {
 	try {
-		await lstat(endpoint);
+		if (!(await lstat(endpoint)).isSocket()) return;
 	} catch (error) {
 		if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
 		throw error;
@@ -443,7 +443,7 @@ function endpointAcceptsConnections(endpoint: string): Promise<boolean> {
 	return new Promise<boolean>((resolveProbe, rejectProbe) => {
 		const socket = createConnection(endpoint);
 		socket.once("connect", () => {
-			socket.end();
+			socket.destroy();
 			resolveProbe(true);
 		});
 		socket.once("error", (error: NodeJS.ErrnoException) => {
