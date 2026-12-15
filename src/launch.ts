@@ -141,7 +141,13 @@ export async function startAgent(
 			case "omp": {
 				const config = join(directory, "omp.json");
 				await writeFile(config, '{"autoResume":false}');
-				args = ["--model", "chappie/remote", "--config", config];
+				args = [
+					"--model",
+					"chappie/remote",
+					"--config",
+					config,
+					"--allow-home",
+				];
 				break;
 			}
 			case "opencode": {
