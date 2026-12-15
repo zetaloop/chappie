@@ -1,4 +1,5 @@
 import { historyText } from "../dist/history.js";
+import { resultRows, toolSummary } from "../dist/presentation.js";
 
 let bridge;
 let turn;
@@ -126,6 +127,56 @@ function connect($) {
 }
 
 export function register(on) {
+	on(
+		"ui.render",
+		{
+			surface: "terminal",
+			component: "ToolUse",
+			props: { tool: /^mcp__plugin_chappie_tools__/ },
+		},
+		($, e, next) => {
+			const { tool, input, output, isExpanded, isInterrupted, isErrored } =
+				e.props;
+			if (isExpanded || isInterrupted) return next(e);
+			const name = tool.split("__").at(-1);
+			const { Text } = $.ui.resolve(e);
+			return Text({
+				wrap: "end",
+				children: [
+					Text({
+						color: isErrored
+							? "error"
+							: output === undefined
+								? "inactive"
+								: "success",
+						children: "● ",
+					}),
+					Text({ weight: "semibold", children: name }),
+					` ${toolSummary(name, input)}`,
+				],
+			});
+		},
+	);
+	on(
+		"ui.render",
+		{
+			surface: "terminal",
+			component: "ToolResult",
+			props: {
+				tool: /^mcp__plugin_chappie_tools__remote_(sessions|tools|launch)$/,
+			},
+		},
+		(_$, e, next) => {
+			const { tool, output, isExpanded, isErrored } = e.props;
+			if (isExpanded || isErrored || !Array.isArray(output)) return next(e);
+			const name = tool.split("__").at(-1);
+			const rows = resultRows(name, undefined, output, undefined, false);
+			return next({
+				...e,
+				props: { ...e.props, output: rows.flatMap((row) => row.content) },
+			});
+		},
+	);
 	on("session.start", async ($, e, next) => {
 		const started = await next(e);
 		const base = await connect($);

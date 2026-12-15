@@ -31,7 +31,13 @@ await build({
 	],
 });
 // Claude's mod loader accepts plugin modules without Node.js imports.
-await build({ entryPoints: ["src/history.ts"], outdir: "dist", format: "esm" });
+await build({
+	entryPoints: ["src/history.ts", "src/presentation.ts"],
+	outdir: "dist",
+	bundle: true,
+	platform: "neutral",
+	format: "esm",
+});
 await build({
 	entryPoints: ["src/dsh-client.ts"],
 	outdir: "dist",
