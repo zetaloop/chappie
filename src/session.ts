@@ -753,11 +753,6 @@ export class Session {
 						break;
 					}
 					const output = generation.output;
-					output.message.chappie = source(
-						message.clientId,
-						message.requestId,
-						message.label,
-					);
 					output.text(message.text);
 					output.done();
 					this.#generations.delete(message.replyTo);
@@ -878,11 +873,6 @@ export class Session {
 			const { output, tools } = this.#primary;
 			const request = this.#queue.shift();
 			if (!request) return;
-			output.message.chappie = source(
-				request.clientId,
-				request.requestId,
-				request.label,
-			);
 			if (request.type === "chat") {
 				output.text(request.text, "commentary");
 				this.#waitForRemote();
@@ -950,16 +940,14 @@ export class Session {
 		error?: string,
 	): void {
 		const active = this.#active;
+		if (!active || active.completed) return;
 		const completed = message as Partial<AssistantMessage> | undefined;
-		const origin = completed?.chappie;
 		const failure = error ?? completed?.errorMessage;
 		if (
-			!active ||
-			(failure === undefined &&
-				message !== active.message &&
-				(!origin ||
-					origin.clientId !== active.request.clientId ||
-					origin.requestId !== active.request.requestId))
+			failure === undefined &&
+			message !== active.message &&
+			(!completed?.responseId ||
+				completed.responseId !== active.message.responseId)
 		)
 			return;
 		const sessionId = active.session.id;

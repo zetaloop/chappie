@@ -1,4 +1,4 @@
-import type { Activity, Source } from "./activity.ts";
+import type { Activity } from "./activity.ts";
 import type { ConnectionLabel } from "./connection.ts";
 import type { FileMutation } from "./files.ts";
 import type { SessionDescription, SessionInput } from "./ipc.ts";
@@ -38,9 +38,9 @@ export interface UserMessage {
 
 export interface AssistantMessage {
 	role: "assistant";
+	responseId?: string;
 	errorMessage?: string;
 	content: (Content | ToolCall | { type: "thinking"; thinking: string })[];
-	chappie?: Source;
 }
 
 export interface ToolInfo {

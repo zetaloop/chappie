@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { access } from "node:fs/promises";
 import { hostname } from "node:os";
 import { resolve } from "node:path";
@@ -253,11 +254,12 @@ export default async function chappie(omp: ExtensionAPI): Promise<void> {
 		],
 		streamSimple(model, context, options) {
 			const stream = createAssistantMessageEventStream();
-			const output = new ProviderOutput(
-				createMessage<AssistantMessage["stopReason"]>(model, "stop"),
-				stream,
-				options?.signal,
-			);
+			// OMP snapshots the provider message before dispatching tools.
+			const message = {
+				...createMessage<AssistantMessage["stopReason"]>(model, "stop"),
+				responseId: randomUUID(),
+			};
+			const output = new ProviderOutput(message, stream, options?.signal);
 			queueMicrotask(() => {
 				void (
 					options?.codexCompaction

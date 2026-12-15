@@ -168,7 +168,6 @@ class OpenSession implements Host {
 			await this.#context.session.synthetic({
 				sessionID: this.info.id,
 				text: "",
-				metadata: { chappie: true },
 			});
 		} catch (error) {
 			this.busy = false;
@@ -598,17 +597,6 @@ function streamEvent<M extends StreamMessage>(
 	event: StreamEvent<M>,
 ): void {
 	const id = "contentIndex" in event ? String(event.contentIndex) : "";
-	const message =
-		"partial" in event
-			? event.partial
-			: event.type === "done"
-				? event.message
-				: event.type === "error"
-					? event.error
-					: undefined;
-	const metadata = message?.chappie
-		? { providerMetadata: { chappie: { ...message.chappie } } }
-		: {};
 	switch (event.type) {
 		case "start":
 			controller.enqueue({ type: "stream-start", warnings: [] });
@@ -620,7 +608,7 @@ function streamEvent<M extends StreamMessage>(
 			controller.enqueue({ type: "text-delta", id, delta: event.delta });
 			break;
 		case "text_end":
-			controller.enqueue({ type: "text-end", id, ...metadata });
+			controller.enqueue({ type: "text-end", id });
 			break;
 		case "toolcall_end":
 			controller.enqueue({
@@ -628,7 +616,6 @@ function streamEvent<M extends StreamMessage>(
 				toolCallId: event.toolCall.id,
 				toolName: event.toolCall.name,
 				input: JSON.stringify(event.toolCall.arguments),
-				...metadata,
 			});
 			break;
 		case "done":
@@ -639,7 +626,6 @@ function streamEvent<M extends StreamMessage>(
 					raw: event.reason,
 				},
 				usage,
-				...metadata,
 			});
 			break;
 		case "error":
