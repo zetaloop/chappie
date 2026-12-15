@@ -4,11 +4,20 @@ import { toolResultContent } from "./delivery.ts";
 import type { SessionInput } from "./ipc.ts";
 import { contentWithImageReferences } from "./resources.ts";
 
+// JSON Schema's empty schema already admits every JSON value.
+const json = z.json();
+const argument = z
+	.unknown()
+	.refine(
+		(value): value is z.infer<typeof json> => json.safeParse(value).success,
+		"Expected a JSON value",
+	);
+
 export const callsInput = z
 	.array(
 		z.object({
 			name: z.string().min(1),
-			arguments: z.record(z.string(), z.json()),
+			arguments: z.record(z.string(), argument),
 		}),
 	)
 	.min(1);
