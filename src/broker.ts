@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { addAbortListener } from "node:events";
 import { mkdir } from "node:fs/promises";
-import { type Activity, source, sourceLabel } from "./activity.ts";
+import { type Activity, type Source, sourceLabel } from "./activity.ts";
 import type { DeviceDescription } from "./client.ts";
 import { readConfig } from "./config.ts";
 import type { DeliveryRecord } from "./delivery.ts";
@@ -144,8 +144,8 @@ export class Broker {
 		);
 	}
 
-	binding(chatId: string): string | undefined {
-		return this.#state.binding(chatId);
+	binding(chatId: string | undefined): string | undefined {
+		return chatId ? this.#state.binding(chatId) : undefined;
 	}
 
 	listDevices(): DeviceDescription[] {
@@ -195,13 +195,12 @@ export class Broker {
 	}
 
 	async initialize(
-		chatId: string,
+		origin: Source,
 		sessionId: string | undefined,
-		requestId: unknown,
 		signal: AbortSignal,
 	): Promise<InitializedSession> {
 		const { sessionId: target, selection } = await this.#selectSession(
-			chatId,
+			origin.clientId,
 			sessionId,
 			signal,
 		);
@@ -209,7 +208,7 @@ export class Broker {
 			{ type: "inspect", sessionId: target, environment: true },
 			signal,
 		);
-		await this.#join(chatId, target, requestId, signal);
+		await this.#join(origin, target, signal);
 		await this.#ackInputs(target, inputs, signal);
 		return {
 			selection,
@@ -224,22 +223,21 @@ export class Broker {
 	}
 
 	async chat(
-		chatId: string,
+		origin: Source,
 		sessionId: string | undefined,
 		text: string,
-		requestId: unknown,
 		signal: AbortSignal,
 		replyTo?: string,
 	): Promise<ChatResult> {
 		const { sessionId: target } = await this.#selectSession(
-			chatId,
+			origin.clientId,
 			sessionId,
 			signal,
 		);
 		return this.#message(
 			target,
 			{ type: "chat", text, ...(replyTo ? { replyTo } : {}) },
-			source(chatId, requestId),
+			origin,
 			signal,
 		);
 	}
@@ -247,7 +245,7 @@ export class Broker {
 	async #message(
 		target: string,
 		message: MessageInput,
-		origin: ReturnType<typeof source>,
+		origin: Source,
 		signal: AbortSignal,
 	): Promise<ChatResult> {
 		const result = await this.#request(
@@ -274,32 +272,26 @@ export class Broker {
 	}
 
 	async exit(
-		chatId: string,
+		origin: Source,
 		text: string,
-		requestId: unknown,
 		signal: AbortSignal,
 		target?: string,
 	) {
 		signal.throwIfAborted();
-		const sessionId = target ?? this.binding(chatId);
-		if (!sessionId) throw new Error("This conversation has no default session");
+		const sessionId = this.#target(origin.clientId, target);
 		const result = this.#sessions.has(sessionId)
-			? await this.#message(
-					sessionId,
-					{ type: "exit", text },
-					source(chatId, requestId),
-					signal,
-				)
+			? await this.#message(sessionId, { type: "exit", text }, origin, signal)
 			: {
 					sessionId,
 					notice: "Session is offline; the final message was not delivered.",
 				};
-		if (!("cancelled" in result)) await this.#state.unbind(chatId, sessionId);
+		if (origin.clientId && !("cancelled" in result))
+			await this.#state.unbind(origin.clientId, sessionId);
 		return result;
 	}
 
 	async tools(
-		chatId: string,
+		chatId: string | undefined,
 		sessionId: string | undefined,
 		names: string[] | undefined,
 		signal: AbortSignal,
@@ -318,14 +310,13 @@ export class Broker {
 	}
 
 	async call(
-		chatId: string,
+		origin: Source,
 		sessionId: string | undefined,
 		calls: ToolInput[],
-		requestId: unknown,
 		signal: AbortSignal,
 	): Promise<CallResult> {
 		const { sessionId: target } = await this.#selectSession(
-			chatId,
+			origin.clientId,
 			sessionId,
 			signal,
 		);
@@ -340,10 +331,10 @@ export class Broker {
 			(id) => ({
 				type: "call",
 				id,
-				...source(chatId, requestId),
+				...origin,
 				sessionId: target,
 				calls: toolCalls,
-				fileRecipient: "ChatGPT",
+				fileRecipient: origin.label,
 			}),
 			signal,
 		);
@@ -361,7 +352,7 @@ export class Broker {
 	}
 
 	async history(
-		chatId: string,
+		chatId: string | undefined,
 		sessionId: string | undefined,
 		signal: AbortSignal,
 	) {
@@ -379,8 +370,11 @@ export class Broker {
 		throw new Error("Session returned no history");
 	}
 
-	async inputs(chatId: string, signal: AbortSignal): Promise<SessionInput[]> {
-		const target = this.#state.binding(chatId);
+	async inputs(
+		chatId: string | undefined,
+		signal: AbortSignal,
+	): Promise<SessionInput[]> {
+		const target = this.binding(chatId);
 		if (!target || !this.#sessions.has(target)) return [];
 		const result = await this.#request(
 			target,
@@ -557,8 +551,19 @@ export class Broker {
 		}
 	}
 
+	#target(chatId: string | undefined, requestedId: string | undefined) {
+		const target = requestedId ?? this.binding(chatId);
+		if (!target)
+			throw new Error(
+				chatId
+					? "Specify a sessionId or select a default session with init"
+					: "Specify a sessionId",
+			);
+		return target;
+	}
+
 	async #selectSession(
-		chatId: string,
+		chatId: string | undefined,
 		requestedId: string | undefined,
 		signal: AbortSignal,
 	): Promise<{
@@ -566,11 +571,7 @@ export class Broker {
 		selection: InitializedSession["selection"];
 	}> {
 		signal.throwIfAborted();
-		const target = requestedId ?? this.#state.binding(chatId);
-		if (!target)
-			throw new Error(
-				"Specify a sessionId or select a default session with init",
-			);
+		const target = this.#target(chatId, requestedId);
 		await this.#waitForSession(target, signal);
 		signal.throwIfAborted();
 		return {
@@ -580,16 +581,16 @@ export class Broker {
 	}
 
 	async #join(
-		chatId: string,
+		activity: Source,
 		sessionId: string,
-		requestId: unknown,
 		signal: AbortSignal,
 	): Promise<void> {
 		signal.throwIfAborted();
+		const chatId = activity.clientId;
+		if (!chatId) return;
 		const previous = this.#state.binding(chatId);
 		await this.#state.bind(chatId, sessionId);
 		signal.throwIfAborted();
-		const activity = source(chatId, requestId);
 		if (previous && previous !== sessionId)
 			await this.#notify(
 				previous,

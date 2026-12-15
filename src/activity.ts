@@ -1,5 +1,5 @@
 export interface Source {
-	clientId: string;
+	clientId?: string;
 	label: string;
 	requestId?: string;
 }
@@ -9,18 +9,19 @@ export interface Activity extends Partial<Source> {
 }
 
 export function source(
-	clientId: string,
+	clientId: string | undefined,
 	requestId: unknown,
-	label = "ChatGPT",
+	label: string,
 ): Source {
 	return {
-		clientId,
+		...(clientId ? { clientId } : {}),
 		label,
 		...(typeof requestId === "string" ? { requestId } : {}),
 	};
 }
 
 export function sourceLabel({ clientId, label, requestId }: Source): string {
+	if (!clientId) return label;
 	const workflow = requestId?.match(/^wfr_([^/]+)\//)?.[1];
 	return `${label} ${clientId.slice(-4)}${workflow ? `(${workflow.slice(-4)})` : ""}`;
 }

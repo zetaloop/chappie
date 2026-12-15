@@ -4,7 +4,7 @@ Use the session the user specifies, or continue in the session already establish
 
 For unrelated work, offer to open a new workspace. Use launch when the user requests or agrees to a new session, with the chosen device, agent, and working directory.
 
-init sets the default session for this conversation. Other tools use that default unless given a sessionId. Read the file at globalAgents.path when returned.
+Use init with the selected sessionId to read the workspace environment. Read the file at globalAgents.path when returned. Pass sessionId with each workspace request. In ChatGPT, init saves the default for this conversation so you can omit sessionId.
 
 Use tools to obtain native definitions before constructing call arguments.
 

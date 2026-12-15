@@ -977,20 +977,19 @@ export class Session {
 		this.#collectInputs();
 		const inputs = this.#inputs();
 		if (active.cancelled !== undefined) {
-			const delivery: DeliveryRecord = {
-				id: randomUUID(),
-				...source(
-					active.request.clientId,
-					active.request.requestId,
-					active.request.label,
-				),
-				sessionId: active.session.id,
-				cwd: active.session.cwd,
-				toolResults: active.toolResults,
-				error: active.cancelled,
-			};
-			this.#deliveries.set(delivery.id, delivery);
-			void this.#flushDeliveries().catch(() => {});
+			const { clientId, requestId, label } = active.request;
+			if (clientId) {
+				const delivery: DeliveryRecord = {
+					id: randomUUID(),
+					...source(clientId, requestId, label),
+					sessionId: active.session.id,
+					cwd: active.session.cwd,
+					toolResults: active.toolResults,
+					error: active.cancelled,
+				};
+				this.#deliveries.set(delivery.id, delivery);
+				void this.#flushDeliveries().catch(() => {});
+			}
 		} else if (active.error !== undefined) {
 			await this.#sendError(active.request.id, active.error);
 		} else {

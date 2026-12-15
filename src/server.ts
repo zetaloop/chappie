@@ -1,7 +1,12 @@
 import { readFileSync } from "node:fs";
-import { McpServer, ResourceTemplate } from "@modelcontextprotocol/server";
+import {
+	McpServer,
+	ResourceTemplate,
+	type ServerContext,
+} from "@modelcontextprotocol/server";
 import * as z from "zod";
 import packageJson from "../package.json" with { type: "json" };
+import { type Source, source } from "./activity.ts";
 import type { Broker } from "./broker.ts";
 import { deliveryContent } from "./delivery.ts";
 import { transferDescription, transferInput } from "./files.ts";
@@ -38,11 +43,8 @@ const toolAnnotations = {
 } as const;
 
 interface RequestContext {
-	chatId: string;
-	mcpReq: {
-		_meta?: Record<string, unknown>;
-		signal: AbortSignal;
-	};
+	origin: Source;
+	signal: AbortSignal;
 }
 
 export function createServer(broker: Broker): McpServer {
@@ -59,35 +61,41 @@ export function createServer(broker: Broker): McpServer {
 	) {
 		return (
 			args: Args,
-			context: Omit<RequestContext, "chatId">,
+			{ mcpReq: { _meta, signal } }: ServerContext,
 		): Promise<Result> => {
-			const chatId = requireChatId(context);
-			context.mcpReq.signal.throwIfAborted();
-			return callback(args, { chatId, mcpReq: context.mcpReq });
+			signal.throwIfAborted();
+			const chatId = _meta?.["openai/session"];
+			const origin =
+				typeof chatId === "string" && chatId
+					? source(chatId, _meta?.["otunnel/requestId"], "ChatGPT")
+					: { label: "MCP" };
+			return callback(args, { origin, signal });
 		};
 	}
+
+	const sessionId = z
+		.string()
+		.min(1)
+		.optional()
+		.describe(
+			"Target workspace ID; omit only when this conversation has a default",
+		);
 
 	server.registerTool(
 		"init",
 		{
-			title: "Set default session",
+			title: "Session environment",
 			description:
-				"Select the default session for this conversation and return its environment and tool catalog.",
+				"Read the workspace environment and tool catalog. In ChatGPT, select it as this conversation's default.",
 			outputSchema,
-			inputSchema: z.object({
-				sessionId: z
-					.string()
-					.optional()
-					.describe("Session to select; omit to reuse the current default"),
-			}),
+			inputSchema: z.object({ sessionId }),
 			annotations: toolAnnotations,
 		},
 		handle(async (args, context) => {
 			const { inputs, ...initialized } = await broker.initialize(
-				context.chatId,
+				context.origin,
 				args.sessionId,
-				context.mcpReq._meta?.["otunnel/requestId"],
-				context.mcpReq.signal,
+				context.signal,
 			);
 			return finishResult(broker, context, textResult(initialized, inputs));
 		}),
@@ -100,23 +108,15 @@ export function createServer(broker: Broker): McpServer {
 			description:
 				"Explain progress in the session while work continues, or answer a model request using replyTo.",
 			outputSchema,
-			inputSchema: chatInput.extend({
-				sessionId: z
-					.string()
-					.optional()
-					.describe(
-						"Target session; defaults to the session selected with init",
-					),
-			}),
+			inputSchema: chatInput.extend({ sessionId }),
 			annotations: toolAnnotations,
 		},
 		handle(async (args, context) => {
 			const result = await broker.chat(
-				context.chatId,
+				context.origin,
 				args.sessionId,
 				args.text,
-				context.mcpReq._meta?.["otunnel/requestId"],
-				context.mcpReq.signal,
+				context.signal,
 				args.replyTo,
 			);
 			return finishResult(broker, context, toolResult(result));
@@ -130,22 +130,14 @@ export function createServer(broker: Broker): McpServer {
 			description:
 				"Send the final assistant message and finish the turn. Clears the default if it points to this session.",
 			outputSchema,
-			inputSchema: exitInput.extend({
-				sessionId: z
-					.string()
-					.optional()
-					.describe(
-						"Target session; defaults to the session selected with init",
-					),
-			}),
+			inputSchema: exitInput.extend({ sessionId }),
 			annotations: toolAnnotations,
 		},
 		handle(async ({ text, sessionId }, context) => {
 			const result = await broker.exit(
-				context.chatId,
+				context.origin,
 				text,
-				context.mcpReq._meta?.["otunnel/requestId"],
-				context.mcpReq.signal,
+				context.signal,
 				sessionId,
 			);
 			return finishResult(
@@ -168,21 +160,16 @@ export function createServer(broker: Broker): McpServer {
 					.min(1)
 					.optional()
 					.describe("Tool names to describe; omit to return every active tool"),
-				sessionId: z
-					.string()
-					.optional()
-					.describe(
-						"Target session; defaults to the session selected with init",
-					),
+				sessionId,
 			}),
 			annotations: toolAnnotations,
 		},
 		handle(async (args, context) => {
 			const { inputs, ...inspected } = await broker.tools(
-				context.chatId,
+				context.origin.clientId,
 				args.sessionId,
 				args.names,
-				context.mcpReq.signal,
+				context.signal,
 			);
 			return finishResult(
 				broker,
@@ -205,23 +192,15 @@ export function createServer(broker: Broker): McpServer {
 			description:
 				"Run one native tool batch using the definitions returned by tools.",
 			outputSchema,
-			inputSchema: callInput.safeExtend({
-				sessionId: z
-					.string()
-					.optional()
-					.describe(
-						"Target session; defaults to the session selected with init",
-					),
-			}),
+			inputSchema: callInput.safeExtend({ sessionId }),
 			annotations: toolAnnotations,
 		},
 		handle(async (args, context) => {
 			const result = await broker.call(
-				context.chatId,
+				context.origin,
 				args.sessionId,
 				parseCalls(args),
-				context.mcpReq._meta?.["otunnel/requestId"],
-				context.mcpReq.signal,
+				context.signal,
 			);
 			return finishResult(broker, context, toolResult(result));
 		}),
@@ -231,26 +210,18 @@ export function createServer(broker: Broker): McpServer {
 		"transfer",
 		{
 			title: "Transfer files",
-			description: `${transferDescription} Omit files, from, and to to return files to this conversation.`,
+			description: `${transferDescription} Omit files, from, and to to return file links.`,
 			outputSchema,
-			inputSchema: transferInput.extend({
-				sessionId: z
-					.string()
-					.optional()
-					.describe(
-						"Target session; defaults to the session selected with init",
-					),
-			}),
+			inputSchema: transferInput.extend({ sessionId }),
 			annotations: toolAnnotations,
 			_meta: { "openai/fileParams": ["files"] },
 		},
 		handle(async ({ sessionId, ...input }, context) => {
 			const result = await broker.call(
-				context.chatId,
+				context.origin,
 				sessionId,
 				callsInput.parse([{ name: "transfer", arguments: input }]),
-				context.mcpReq._meta?.["otunnel/requestId"],
-				context.mcpReq.signal,
+				context.signal,
 			);
 			return finishResult(broker, context, toolResult(result));
 		}),
@@ -262,21 +233,14 @@ export function createServer(broker: Broker): McpServer {
 			title: "Session history",
 			description: "Read a session's native conversation records.",
 			outputSchema,
-			inputSchema: z.object({
-				sessionId: z
-					.string()
-					.optional()
-					.describe(
-						"Session to read; defaults to the session selected with init",
-					),
-			}),
+			inputSchema: z.object({ sessionId }),
 			annotations: toolAnnotations,
 		},
 		handle(async (args, context) => {
 			const { history, ...session } = await broker.history(
-				context.chatId,
+				context.origin.clientId,
 				args.sessionId,
-				context.mcpReq.signal,
+				context.signal,
 			);
 			return formatResult({
 				content: [
@@ -300,7 +264,7 @@ export function createServer(broker: Broker): McpServer {
 			finishResult(
 				broker,
 				context,
-				textResult(await broker.launch(args, context.mcpReq.signal)),
+				textResult(await broker.launch(args, context.signal)),
 			),
 		),
 	);
@@ -316,8 +280,8 @@ export function createServer(broker: Broker): McpServer {
 			annotations: toolAnnotations,
 		},
 		handle(async (_args, context) => {
-			const { chatId } = context;
-			const inputs = await broker.inputs(chatId, context.mcpReq.signal);
+			const chatId = context.origin.clientId;
+			const inputs = await broker.inputs(chatId, context.signal);
 			const result = textResult(
 				{
 					defaultSessionId: broker.binding(chatId) ?? null,
@@ -371,11 +335,12 @@ function textResult(
 async function finishResult<
 	T extends { content: ReturnType<typeof toolResult>["content"] },
 >(broker: Broker, context: RequestContext, result: T) {
-	context.mcpReq.signal.throwIfAborted();
-	const { chatId } = context;
+	context.signal.throwIfAborted();
+	const chatId = context.origin.clientId;
+	if (!chatId) return formatResult(result);
 	const deliveries = broker.deliveries(chatId);
 	const content = [...result.content, ...deliveryContent(deliveries)];
-	await broker.acknowledge(deliveries, context.mcpReq.signal);
+	await broker.acknowledge(deliveries, context.signal);
 	return formatResult({ ...result, content });
 }
 
@@ -390,11 +355,4 @@ function formatResult<
 				.join("\n"),
 		},
 	};
-}
-
-function requireChatId(context: Pick<RequestContext, "mcpReq">): string {
-	const chatId = context.mcpReq._meta?.["openai/session"];
-	if (typeof chatId !== "string" || !chatId)
-		throw new Error("ChatGPT did not provide openai/session metadata");
-	return chatId;
 }
