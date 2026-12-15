@@ -123,7 +123,7 @@ export default async function chappie(omp: ExtensionAPI): Promise<void> {
 		},
 	};
 	const session = new Session(host, config);
-	const tools = localTools(session);
+	const tools = localTools(config);
 	function update(ctx: ExtensionContext): void {
 		context = ctx;
 		if (manager !== ctx.sessionManager) {
@@ -229,7 +229,7 @@ export default async function chappie(omp: ExtensionAPI): Promise<void> {
 				});
 			},
 			async execute(_id, args, signal, update) {
-				const result = await tool.execute(args, signal, (result) =>
+				const result = await tool.execute(session, args, signal, (result) =>
 					update?.({ ...result, details: result.details }),
 				);
 				return { ...result, details: result.details };

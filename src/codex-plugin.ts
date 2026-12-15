@@ -12,7 +12,7 @@ import { McpServer, ResourceTemplate } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import packageJson from "../package.json" with { type: "json" };
 import { getDirectory, readConfig } from "./config.ts";
-import { definitions, type NativeResult } from "./local.ts";
+import { localTools, mcpTool, type NativeResult } from "./local.ts";
 import { type ResourceData, resourceDescriptors } from "./resources.ts";
 
 export async function setupCodex(): Promise<string> {
@@ -84,19 +84,10 @@ export async function serveCodexPlugin(): Promise<void> {
 		name: "chappie",
 		version: packageJson.version,
 	});
-	for (const definition of definitions.filter(
-		(tool) => config.localTools || tool.name === "transfer",
-	)) {
+	for (const definition of localTools(config)) {
 		server.registerTool(
 			definition.name,
-			{
-				description: definition.description,
-				inputSchema: definition.parameters,
-				...(definition.name === "remote_sessions" ||
-				definition.name === "remote_tools"
-					? { annotations: { readOnlyHint: true } }
-					: {}),
-			},
+			mcpTool(definition),
 			async (
 				args: Record<string, unknown>,
 				context: {

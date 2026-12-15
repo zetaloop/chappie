@@ -26,7 +26,7 @@ import { desktopLaunch } from "./dsh-launch.ts";
 import { historyText } from "./history.ts";
 import type { Content, Host, Output, ToolResultMessage } from "./host.ts";
 import type { SessionInput } from "./ipc.ts";
-import { definitions, localTools } from "./local.ts";
+import { localTools } from "./local.ts";
 import {
 	createMessage,
 	ProviderOutput,
@@ -53,7 +53,6 @@ class DshSession implements Host {
 	readonly session: Session;
 	readonly agent: Agent;
 	readonly ctx: Context;
-	readonly tools;
 	incoming: SessionInput[] = [];
 	output?: Output;
 	pending = Promise.resolve();
@@ -63,7 +62,6 @@ class DshSession implements Host {
 		this.ctx = ctx;
 		this.agent = agent;
 		this.session = new Session(this, config);
-		this.tools = localTools(this.session);
 		this.session.update();
 	}
 
@@ -403,8 +401,7 @@ export async function apply(ctx: Context) {
 				...(additionalContexts ? { additionalContexts } : {}),
 			};
 		});
-		for (const definition of definitions) {
-			if (!config.localTools && definition.name !== "transfer") continue;
+		for (const definition of localTools(config)) {
 			ctx.tools.register({
 				name: definition.name,
 				description: definition.description,
@@ -422,14 +419,11 @@ export async function apply(ctx: Context) {
 				},
 				async execute(args, exec) {
 					const { agent, signal } = exec;
-					const tool =
-						agent &&
-						sessions
-							.get(agent.id)
-							?.tools.find((t) => t.name === definition.name);
-					if (!tool)
+					const session = agent && sessions.get(agent.id)?.session;
+					if (!session)
 						throw new Error("DSH tool call has no live Chappie session");
-					const { content, details, isError } = await tool.execute(
+					const { content, details, isError } = await definition.execute(
+						session,
 						args,
 						signal,
 					);

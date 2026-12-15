@@ -12,7 +12,7 @@ import packageJson from "../package.json" with { type: "json" };
 import { Client } from "./client.ts";
 import { readConfig } from "./config.ts";
 import type { SessionDescription } from "./ipc.ts";
-import { definitions } from "./local.ts";
+import { localTools, mcpTool } from "./local.ts";
 import { Session } from "./session.ts";
 
 const config = await readConfig();
@@ -22,17 +22,10 @@ const workspaces = new Map<
 	{ description: SessionDescription; session: Session }
 >();
 const server = new McpServer({ name: "chappie", version: packageJson.version });
-for (const tool of definitions) {
-	if (!config.localTools && tool.name !== "transfer") continue;
+for (const tool of localTools(config)) {
 	server.registerTool(
 		tool.name,
-		{
-			description: tool.description,
-			inputSchema: tool.parameters,
-			...(tool.name === "remote_sessions" || tool.name === "remote_tools"
-				? { annotations: { readOnlyHint: true } }
-				: {}),
-		},
+		mcpTool(tool),
 		async (args: Record<string, unknown>, { mcpReq }: ServerContext) => {
 			const id = mcpReq._meta?.["antigravity.google/conversation_id"];
 			if (typeof id !== "string" || !id)

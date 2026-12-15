@@ -1,5 +1,6 @@
 import * as z from "zod";
 import type { CallResult, ChatResult } from "./broker.ts";
+import type { Config } from "./config.ts";
 import { deliveryContent } from "./delivery.ts";
 import { transferDescription, transferInput } from "./files.ts";
 import type { Content } from "./host.ts";
@@ -22,18 +23,7 @@ export interface NativeResult {
 	isError?: boolean;
 }
 
-export interface NativeTool {
-	name: string;
-	description: string;
-	parameters: z.ZodObject;
-	execute(
-		args: unknown,
-		signal?: AbortSignal,
-		update?: (result: NativeResult) => void,
-	): Promise<NativeResult>;
-}
-
-export const definitions = [
+const definitions = [
 	tool(
 		"remote_sessions",
 		"List devices and agent workspaces, including this session's ID. Use the workspace chosen for this task. Its cwd is where tools run; a session in ~ can have ongoing work. If the intended workspace is unclear, ask which to use or propose opening a new one.",
@@ -107,19 +97,22 @@ export const definitions = [
 	),
 ];
 
-export function localTools(session: Session): NativeTool[] {
-	return definitions
-		.filter((tool) => session.localTools || tool.name === "transfer")
-		.map((tool) => ({
-			...tool,
-			execute(
-				args: unknown,
-				signal?: AbortSignal,
-				update?: (result: NativeResult) => void,
-			) {
-				return tool.execute(session, args, signal, update);
-			},
-		}));
+export type NativeTool = (typeof definitions)[number];
+
+export function localTools(config: Pick<Config, "localTools">) {
+	return config.localTools
+		? definitions
+		: definitions.filter((tool) => tool.name === "transfer");
+}
+
+export function mcpTool({ name, description, parameters }: NativeTool) {
+	return {
+		description,
+		inputSchema: parameters,
+		...(name === "remote_sessions" || name === "remote_tools"
+			? { annotations: { readOnlyHint: true } }
+			: {}),
+	};
 }
 
 export function localDeliveries(session: Session): Content[] {

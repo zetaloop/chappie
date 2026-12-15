@@ -6,22 +6,14 @@ import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import packageJson from "../package.json" with { type: "json" };
 import { claudeSocket } from "./claude-tools.ts";
 import { readConfig } from "./config.ts";
-import { definitions, type NativeResult } from "./local.ts";
+import { localTools, mcpTool, type NativeResult } from "./local.ts";
 
 const config = await readConfig();
 const server = new McpServer({ name: "chappie", version: packageJson.version });
-for (const definition of definitions) {
-	if (!config.localTools && definition.name !== "transfer") continue;
+for (const definition of localTools(config)) {
 	server.registerTool(
 		definition.name,
-		{
-			description: definition.description,
-			inputSchema: definition.parameters,
-			...(definition.name === "remote_sessions" ||
-			definition.name === "remote_tools"
-				? { annotations: { readOnlyHint: true } }
-				: {}),
-		},
+		mcpTool(definition),
 		async (args: Record<string, unknown>, { mcpReq }: ServerContext) => {
 			const res = await new Promise<IncomingMessage>((resolve, reject) => {
 				const req = request(

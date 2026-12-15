@@ -30,7 +30,7 @@ import type {
 	ToolResultMessage,
 } from "./host.ts";
 import type { SessionInput } from "./ipc.ts";
-import { definitions, localTools } from "./local.ts";
+import { localTools } from "./local.ts";
 import { connectionRpc } from "./opencode-rpc.ts";
 import {
 	createMessage,
@@ -50,7 +50,6 @@ type Client = () => Promise<OpenCodeClient>;
 
 class OpenSession implements Host {
 	readonly session: Session;
-	readonly tools;
 	readonly status: NonNullable<Host["status"]>;
 	readonly #context: Plugin.Context;
 	readonly #client: Client;
@@ -73,7 +72,6 @@ class OpenSession implements Host {
 		this.#client = client;
 		this.status = status;
 		this.session = new Session(this, config);
-		this.tools = localTools(this.session);
 	}
 
 	describe() {
@@ -371,9 +369,7 @@ export default {
 			}),
 		);
 		await context.tool.transform((editor) => {
-			for (const definition of definitions.filter(
-				(tool) => config.localTools || tool.name === "transfer",
-			))
+			for (const definition of localTools(config))
 				editor.add({
 					name: definition.name,
 					description: definition.description,
@@ -381,11 +377,11 @@ export default {
 					options: { codemode: false },
 					async execute(args, toolContext) {
 						const state = await get(toolContext.sessionID);
-						const tool = state.tools.find(
-							(tool) => tool.name === definition.name,
+						const result = await definition.execute(
+							state.session,
+							args,
+							toolContext.signal,
 						);
-						if (!tool) throw new Error(`Unknown tool: ${definition.name}`);
-						const result = await tool.execute(args, toolContext.signal);
 						const metadata =
 							result.details && typeof result.details === "object"
 								? { metadata: { ...result.details } }

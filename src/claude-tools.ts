@@ -34,7 +34,7 @@ export async function listenClaudeTools(
 		res.once("close", () => controller.abort());
 		try {
 			const { id, args } = (await json(req)) as { id?: string; args: unknown };
-			const result = await tool.execute(args, controller.signal);
+			const result = await tool.execute(session, args, controller.signal);
 			if (id && result.details) remember(id, result.details);
 			res.end(JSON.stringify(result));
 		} catch (error) {

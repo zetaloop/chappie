@@ -19,7 +19,7 @@ import type {
 	ToolResultMessage,
 } from "./host.ts";
 import type { SessionInput } from "./ipc.ts";
-import { definitions, localTools } from "./local.ts";
+import { localTools } from "./local.ts";
 import {
 	ResponsesOutput,
 	type ResponsesRequest,
@@ -186,7 +186,7 @@ class CodexSession implements Host {
 		this.thread = thread;
 		this.connection = connection;
 		this.session = new Session(this, config);
-		this.tools = localTools(this.session);
+		this.tools = localTools(config);
 	}
 
 	describe() {
@@ -512,7 +512,7 @@ class CodexSession implements Host {
 			const local = ["chappie", "mcp__chappie"].includes(
 				tool.wire.namespace ?? "",
 			)
-				? definitions.find((definition) => definition.name === tool.wire.name)
+				? this.tools.find((definition) => definition.name === tool.wire.name)
 				: undefined;
 			return local ? { ...tool, name: local.name } : tool;
 		});
@@ -1094,7 +1094,11 @@ export async function serveCodex(): Promise<void> {
 			const name = decodeURIComponent(route.slice("/tools/".length));
 			const tool = state.tools.find((tool) => tool.name === name);
 			if (!tool) throw new RequestError(`Unknown Chappie tool: ${name}`);
-			const result = await tool.execute(body.arguments, controller.signal);
+			const result = await tool.execute(
+				state.session,
+				body.arguments,
+				controller.signal,
+			);
 			response.setHeader("Content-Type", "application/json");
 			response.end(JSON.stringify(result));
 			return;

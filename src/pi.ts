@@ -140,7 +140,7 @@ export default async function chappie(pi: ExtensionAPI): Promise<void> {
 	};
 
 	const session = new Session(host, config);
-	const tools = localTools(session);
+	const tools = localTools(config);
 	pi.registerToolRenderer(codemodeRenderer(tools));
 	const update = (ctx: ExtensionContext, selected = ctx.model): void => {
 		context = ctx;
@@ -212,7 +212,7 @@ export default async function chappie(pi: ExtensionAPI): Promise<void> {
 				z.toJSONSchema(tool.parameters),
 			),
 			async execute(_id, args, signal, update) {
-				const result = await tool.execute(args, signal, (result) =>
+				const result = await tool.execute(session, args, signal, (result) =>
 					update?.({ ...result, details: result.details }),
 				);
 				return { ...result, details: result.details };
