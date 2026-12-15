@@ -8,6 +8,7 @@ const configSchema = z.object({
 	idleReminderMinutes: z.number().nonnegative().optional(),
 	connect: z.string().min(1).optional(),
 	listen: z.union([z.boolean(), z.number().int().min(1).max(65535)]).optional(),
+	http: z.boolean().optional(),
 	opencode: z
 		.object({ url: z.url(), password: z.string().optional() })
 		.optional(),

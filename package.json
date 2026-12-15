@@ -28,6 +28,7 @@
 		"@earendil-works/pi-ai": "^1.5.2",
 		"@earendil-works/pi-coding-agent": "^1.5.2",
 		"@earendil-works/pi-tui": "^1.5.2",
+		"@modelcontextprotocol/node": "^2.1.2",
 		"@modelcontextprotocol/server": "^2.4.0",
 		"@oh-my-pi/pi-ai": "^19.4.10",
 		"@oh-my-pi/pi-coding-agent": "^19.4.10",

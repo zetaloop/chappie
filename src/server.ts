@@ -47,7 +47,11 @@ interface RequestContext {
 	signal: AbortSignal;
 }
 
-export function createServer(broker: Broker): McpServer {
+export function createServer(
+	broker: Broker,
+	transport: "stdio" | "http",
+): McpServer {
+	const http = transport === "http";
 	const server = new McpServer(
 		{
 			name: "chappie",
@@ -56,40 +60,44 @@ export function createServer(broker: Broker): McpServer {
 		{ instructions },
 	);
 
-	function handle<Args, Result>(
-		callback: (args: Args, context: RequestContext) => Promise<Result>,
-	) {
-		return (
-			args: Args,
-			{ mcpReq: { _meta, signal } }: ServerContext,
-		): Promise<Result> => {
+	function handle<
+		Args,
+		Result extends { content: ReturnType<typeof toolResult>["content"] },
+	>(callback: (args: Args, context: RequestContext) => Promise<Result>) {
+		return async (args: Args, { mcpReq: { _meta, signal } }: ServerContext) => {
 			signal.throwIfAborted();
-			const chatId = _meta?.["openai/session"];
+			const chatId = !http && _meta?.["openai/session"];
 			const origin =
 				typeof chatId === "string" && chatId
 					? source(chatId, _meta?.["otunnel/requestId"], "ChatGPT")
 					: { label: "MCP" };
-			return callback(args, { origin, signal });
+			const result = await callback(args, { origin, signal });
+			return http ? result : formatResult(result);
 		};
 	}
 
-	const sessionId = z
-		.string()
-		.min(1)
-		.optional()
-		.describe(
-			"Target workspace ID; omit only when this conversation has a default",
-		);
+	const tool = {
+		annotations: toolAnnotations,
+		...(http ? {} : { outputSchema }),
+	};
+	const id = z.string().min(1);
+	const sessionId = http
+		? id.describe("Target workspace ID")
+		: id
+				.optional()
+				.describe(
+					"Target workspace ID; omit only when this conversation has a default",
+				);
 
 	server.registerTool(
 		"init",
 		{
+			...tool,
 			title: "Session environment",
 			description:
-				"Read the workspace environment and tool catalog. In ChatGPT, select it as this conversation's default.",
-			outputSchema,
+				"Read the workspace environment and tool catalog." +
+				(http ? "" : " In ChatGPT, select it as this conversation's default."),
 			inputSchema: z.object({ sessionId }),
-			annotations: toolAnnotations,
 		},
 		handle(async (args, context) => {
 			const { inputs, ...initialized } = await broker.initialize(
@@ -104,12 +112,11 @@ export function createServer(broker: Broker): McpServer {
 	server.registerTool(
 		"chat",
 		{
+			...tool,
 			title: "Send a progress update",
 			description:
 				"Explain progress in the session while work continues, or answer a model request using replyTo.",
-			outputSchema,
 			inputSchema: chatInput.extend({ sessionId }),
-			annotations: toolAnnotations,
 		},
 		handle(async (args, context) => {
 			const result = await broker.chat(
@@ -126,12 +133,12 @@ export function createServer(broker: Broker): McpServer {
 	server.registerTool(
 		"exit",
 		{
+			...tool,
 			title: "Finish the remote turn",
 			description:
-				"Send the final assistant message and finish the turn. Clears the default if it points to this session.",
-			outputSchema,
+				"Send the final assistant message and finish the turn." +
+				(http ? "" : " Clears the default if it points to this session."),
 			inputSchema: exitInput.extend({ sessionId }),
-			annotations: toolAnnotations,
 		},
 		handle(async ({ text, sessionId }, context) => {
 			const result = await broker.exit(
@@ -151,9 +158,9 @@ export function createServer(broker: Broker): McpServer {
 	server.registerTool(
 		"tools",
 		{
+			...tool,
 			title: "Native tools",
 			description: "Read full native tool definitions for use with call.",
-			outputSchema,
 			inputSchema: z.object({
 				names: z
 					.array(z.string())
@@ -162,7 +169,6 @@ export function createServer(broker: Broker): McpServer {
 					.describe("Tool names to describe; omit to return every active tool"),
 				sessionId,
 			}),
-			annotations: toolAnnotations,
 		},
 		handle(async (args, context) => {
 			const { inputs, ...inspected } = await broker.tools(
@@ -188,12 +194,11 @@ export function createServer(broker: Broker): McpServer {
 	server.registerTool(
 		"call",
 		{
+			...tool,
 			title: "Run native tools",
 			description:
 				"Run one native tool batch using the definitions returned by tools.",
-			outputSchema,
 			inputSchema: callInput.safeExtend({ sessionId }),
-			annotations: toolAnnotations,
 		},
 		handle(async (args, context) => {
 			const result = await broker.call(
@@ -209,12 +214,11 @@ export function createServer(broker: Broker): McpServer {
 	server.registerTool(
 		"transfer",
 		{
+			...tool,
 			title: "Transfer files",
 			description: `${transferDescription} Omit files, from, and to to return file links.`,
-			outputSchema,
 			inputSchema: transferInput.extend({ sessionId }),
-			annotations: toolAnnotations,
-			_meta: { "openai/fileParams": ["files"] },
+			...(http ? {} : { _meta: { "openai/fileParams": ["files"] } }),
 		},
 		handle(async ({ sessionId, ...input }, context) => {
 			const result = await broker.call(
@@ -230,11 +234,10 @@ export function createServer(broker: Broker): McpServer {
 	server.registerTool(
 		"history",
 		{
+			...tool,
 			title: "Session history",
 			description: "Read a session's native conversation records.",
-			outputSchema,
 			inputSchema: z.object({ sessionId }),
-			annotations: toolAnnotations,
 		},
 		handle(async (args, context) => {
 			const { history, ...session } = await broker.history(
@@ -242,23 +245,22 @@ export function createServer(broker: Broker): McpServer {
 				args.sessionId,
 				context.signal,
 			);
-			return formatResult({
+			return {
 				content: [
 					...textResult(session).content,
 					{ type: "text", text: history },
 				],
-			});
+			};
 		}),
 	);
 
 	server.registerTool(
 		"launch",
 		{
+			...tool,
 			title: "Launch session",
 			description: launchDescription,
-			outputSchema,
 			inputSchema: launchInput,
-			annotations: toolAnnotations,
 		},
 		handle(async (args, context) =>
 			finishResult(
@@ -272,19 +274,20 @@ export function createServer(broker: Broker): McpServer {
 	server.registerTool(
 		"sessions",
 		{
+			...tool,
 			title: "Sessions",
 			description:
-				"List connected devices and the user's agent workspaces reachable through Chappie, including this conversation's default session ID.",
-			outputSchema,
+				"List connected devices and the user's agent workspaces reachable through Chappie.",
 			inputSchema: z.object({}),
-			annotations: toolAnnotations,
 		},
 		handle(async (_args, context) => {
 			const chatId = context.origin.clientId;
 			const inputs = await broker.inputs(chatId, context.signal);
 			const result = textResult(
 				{
-					defaultSessionId: broker.binding(chatId) ?? null,
+					...(chatId
+						? { defaultSessionId: broker.binding(chatId) ?? null }
+						: {}),
 					sessions: broker.listSessions(),
 					devices: broker.listDevices(),
 				},
@@ -337,11 +340,11 @@ async function finishResult<
 >(broker: Broker, context: RequestContext, result: T) {
 	context.signal.throwIfAborted();
 	const chatId = context.origin.clientId;
-	if (!chatId) return formatResult(result);
+	if (!chatId) return result;
 	const deliveries = broker.deliveries(chatId);
 	const content = [...result.content, ...deliveryContent(deliveries)];
 	await broker.acknowledge(deliveries, context.signal);
-	return formatResult({ ...result, content });
+	return { ...result, content };
 }
 
 function formatResult<
