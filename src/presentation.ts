@@ -83,11 +83,62 @@ export function toolSummary(
 
 type Block = { type: string; text?: string };
 
+export function outgoingMessage(
+	name: string,
+	value: unknown,
+	expanded: boolean,
+) {
+	if (name !== "remote_chat" && name !== "remote_exit") return;
+	const { sessionId, replyTo, text } = fields(value);
+	if (typeof text !== "string") return;
+	return {
+		text,
+		label: line(expanded && sessionId, replyTo && "reply", expanded && replyTo),
+	};
+}
+
 export interface ResultRow<T extends Block> {
 	title?: string;
 	summary?: string;
 	isError?: boolean;
 	content: readonly (T | { type: "text"; text: string })[];
+}
+
+function header(block: Block | undefined) {
+	if (block?.type !== "text" || !block.text) return;
+	try {
+		return fields(JSON.parse(block.text));
+	} catch {
+		return;
+	}
+}
+
+function updates<T extends Block>(
+	content: readonly T[],
+	expanded: boolean,
+): ResultRow<T>[] {
+	if (!content.length) return [];
+	const data = header(content[0]);
+	if (typeof data?.sessionId !== "string") return [{ content }];
+	const session = expanded && data.sessionId;
+	let label: string;
+	if (typeof data.input === "string")
+		label = line("← User", session, expanded && data.input);
+	else if (typeof data.request === "string")
+		label = line("←", data.kind, session, expanded && data.request);
+	else if (typeof data.deferredResult === "string")
+		label = line(
+			"Deferred result",
+			session,
+			expanded && data.deferredResult,
+			expanded && data.requestId,
+			data.cwd,
+			data.error,
+		);
+	else return [{ content }];
+	if (expanded && typeof data.instructions === "string")
+		label += `\n${data.instructions}`;
+	return [{ content: [{ type: "text", text: label }, ...content.slice(1)] }];
 }
 
 export function resultRows<T extends Block>(
@@ -104,16 +155,11 @@ export function resultRows<T extends Block>(
 		if (!transfer?.device) return [{ content }];
 		return [
 			...transferRows(args, transfer, formatSize),
-			...(rest.length ? [{ content: rest }] : []),
+			...updates(rest, expanded),
 		];
 	}
-	if (head?.type !== "text" || !head.text) return [{ content }];
-	let data: Record<string, unknown>;
-	try {
-		data = fields(JSON.parse(head.text));
-	} catch {
-		return [{ content }];
-	}
+	const data = header(head);
+	if (!data) return [{ content }];
 	const rows: ResultRow<T>[] = [];
 	const add = (text: string) =>
 		rows.push({ content: [{ type: "text", text }] });
@@ -147,8 +193,7 @@ export function resultRows<T extends Block>(
 			}
 			if (typeof data.cancelled === "string")
 				rows.push({ title: data.cancelled, isError: true, content: [] });
-			if (end < content.length) rows.push({ content: content.slice(end) });
-			return rows;
+			return rows.concat(updates(content.slice(end), expanded));
 		}
 		case "remote_sessions": {
 			if (!Array.isArray(data.sessions) || !Array.isArray(data.devices))
@@ -238,6 +283,5 @@ export function resultRows<T extends Block>(
 		default:
 			return [{ content }];
 	}
-	if (rest.length) rows.push({ content: rest });
-	return rows;
+	return rows.concat(updates(rest, expanded));
 }

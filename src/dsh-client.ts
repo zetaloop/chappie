@@ -4,6 +4,7 @@ import {
 	CodeBlock,
 	DisclosureRow,
 	IconApiOutlineRegular,
+	MarkdownText,
 } from "@deepseek-ai/dsh-client-ui-primitives";
 import type {} from "@deepseek-ai/dsh-client-ui-renderer/client";
 import type {
@@ -14,7 +15,7 @@ import type { ToolCallViewProps } from "@deepseek-ai/dsh-client-ui-tool/client";
 import type {} from "@deepseek-ai/dsh-client-ui-workspace/client";
 import type { SessionId } from "@deepseek-ai/dsh-session";
 import { Fragment, createElement as h } from "react";
-import { resultRows, toolSummary } from "./presentation.ts";
+import { outgoingMessage, resultRows, toolSummary } from "./presentation.ts";
 
 export const inject = ["uiWorkspace", "slots"];
 
@@ -42,18 +43,15 @@ function ToolRow(
 			? resultRows(name, args, props.block.content, props.block.meta, expanded)
 			: [];
 	const summary = toolSummary(name, args);
+	const message = outgoingMessage(name, args, expanded);
 	const first = rows[0]?.content[0];
 	const captions = rows.flatMap((row) => {
 		if (name !== "remote_call" || row.isError === undefined) return [];
 		return [`${row.isError ? "✗" : "✓"} ${row.title ?? summary}`];
 	});
+	const labels = { copyLabel: props.t("copy"), copiedLabel: props.t("copied") };
 	const code = (code: string, lang?: string) =>
-		h(CodeBlock, {
-			code,
-			lang,
-			copyLabel: props.t("copy"),
-			copiedLabel: props.t("copied"),
-		});
+		h(CodeBlock, { code, lang, ...labels });
 	return h(
 		DisclosureRow,
 		{
@@ -68,7 +66,21 @@ function ToolRow(
 				? captions.join("  ")
 				: summary || (first?.type === "text" && first.text.split("\n", 1)[0]),
 		},
-		expanded && raw && code(raw, "json"),
+		expanded &&
+			(message
+				? h(
+						Fragment,
+						null,
+						message.label,
+						h(MarkdownText, {
+							text: message.text,
+							labels: {
+								code: labels,
+								footnotes: props.t("markdown.footnotes"),
+							},
+						}),
+					)
+				: raw && code(raw, "json")),
 		expanded &&
 			rows.map((row, i) => {
 				const text = row.content

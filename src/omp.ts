@@ -19,7 +19,7 @@ import { historyText } from "./history.ts";
 import type { Host } from "./host.ts";
 import { ipcEndpoint, type SessionInput } from "./ipc.ts";
 import { localTools } from "./local.ts";
-import { resultRows, toolSummary } from "./presentation.ts";
+import { outgoingMessage, resultRows, toolSummary } from "./presentation.ts";
 import { createMessage, ProviderOutput } from "./provider.ts";
 import { Session } from "./session.ts";
 
@@ -178,12 +178,21 @@ export default async function chappie(omp: ExtensionAPI): Promise<void> {
 			description: tool.description,
 			parameters: z.toJSONSchema(tool.parameters),
 			renderCall(args, { expanded }) {
+				const message = outgoingMessage(tool.name, args, expanded);
+				const summary = message?.label ?? toolSummary(tool.name, args, "rows");
 				const title = jsx("text", {
 					spans: [
 						{ t: tool.name, s: "toolTitle strong" },
-						{ t: ` ${toolSummary(tool.name, args, "rows")}`, s: "accent" },
+						{ t: ` ${summary}`, s: message ? "muted" : "accent" },
 					],
 				});
+				if (message)
+					return [
+						title,
+						expanded
+							? jsx("md", { text: message.text })
+							: jsx("text", { text: message.text, lines: 5 }),
+					];
 				return expanded
 					? [
 							title,

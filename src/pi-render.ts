@@ -2,13 +2,38 @@ import { hostname } from "node:os";
 import { parseStreamingJson } from "@earendil-works/pi-ai";
 import {
 	formatSize,
+	getMarkdownTheme,
+	type Theme,
 	type ToolRendererResolver,
 	type ToolRenderers,
 } from "@earendil-works/pi-coding-agent";
-import { Container, Text, TruncatedText } from "@earendil-works/pi-tui";
+import {
+	type Component,
+	Container,
+	Markdown,
+	Text,
+	TruncatedText,
+	truncateToWidth,
+} from "@earendil-works/pi-tui";
 import type { NativeTool } from "./local.ts";
-import { resultRows, toolSummary } from "./presentation.ts";
+import { outgoingMessage, resultRows, toolSummary } from "./presentation.ts";
 import { transferTitle } from "./transfer.ts";
+
+function preview(body: Component, theme: Theme): Component {
+	return {
+		render(width) {
+			const lines = body.render(width);
+			if (lines.length <= 5) return [...lines];
+			const more = lines.length - 5;
+			const hint = `… (${more} more ${more === 1 ? "line" : "lines"})`;
+			return [
+				...lines.slice(0, 5),
+				theme.fg("muted", truncateToWidth(hint, width)),
+			];
+		},
+		invalidate: () => body.invalidate(),
+	};
+}
 
 export function renderCall(
 	name: string,
@@ -24,6 +49,21 @@ export function renderCall(
 			return header;
 		}
 		const title = theme.fg("toolTitle", theme.bold(name));
+		const message = outgoingMessage(name, args, context.expanded);
+		if (message) {
+			const view = new Container();
+			view.addChild(
+				new Text(
+					title +
+						(message.label ? theme.fg("muted", `  ${message.label}`) : ""),
+					0,
+					0,
+				),
+			);
+			const body = new Markdown(message.text, 0, 0, getMarkdownTheme());
+			view.addChild(context.expanded ? body : preview(body, theme));
+			return view;
+		}
 		if (context.expanded && args && Object.keys(args).length) {
 			return new Text(
 				`${title}\n${theme.fg("muted", JSON.stringify(args, null, 2))}`,
@@ -117,20 +157,7 @@ export function renderResult(
 				0,
 				0,
 			);
-			if (expanded) view.addChild(text);
-			else
-				view.addChild({
-					render(width) {
-						const lines = text.render(width);
-						return lines.length > 5
-							? [
-									...lines.slice(0, 5),
-									theme.fg("muted", `… (${lines.length - 5} more lines)`),
-								]
-							: [...lines];
-					},
-					invalidate: () => text.invalidate(),
-				});
+			view.addChild(expanded ? text : preview(text, theme));
 		}
 		return view;
 	};
