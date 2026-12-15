@@ -31,7 +31,7 @@ export const callInput = z
 			.string()
 			.optional()
 			.describe(
-				"Base64 of the calls array serialized as UTF-8 JSON; supply either calls or base64",
+				"The `calls` array encoded as UTF-8 JSON and then Base64. Supply either `calls` or `base64`.",
 			),
 	})
 	.refine(
@@ -105,8 +105,8 @@ export function inputContent(
 		if ("request" in input) {
 			const task =
 				input.request.kind === "compaction"
-					? "a context summary"
-					: `a ${input.request.kind} response`;
+					? "Summarize the conversation as requested in the input below."
+					: "Write the response requested in the input below.";
 			return [
 				{
 					type: "text" as const,
@@ -114,7 +114,7 @@ export function inputContent(
 						request: id,
 						sessionId,
 						kind: input.request.kind,
-						instructions: `This session is requesting ${task}. Follow the input below and reply with ${replyTool} using this sessionId and the request ID as replyTo. ${callTool} cannot execute tools in this session until this request finishes.`,
+						instructions: `${task} Reply with \`${replyTool}\` using this \`sessionId\` and the \`request\` ID as \`replyTo\`. You can use \`${callTool}\` in this session once you've answered all pending requests.`,
 					}),
 				},
 				{ type: "text" as const, text: JSON.stringify(input.request.input) },

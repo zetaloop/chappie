@@ -45,14 +45,14 @@ export const transferInput = z.object({
 		.array(z.string())
 		.min(1)
 		.describe(
-			"Source or destination paths on this session's device. Relative paths use its working directory; sources also accept chappie:// image references.",
+			"Paths on this session's device. Relative paths start in its working directory. Sources can also be chappie:// image references.",
 		),
 	files: z
 		.array(transferFile)
 		.min(1)
 		.optional()
 		.describe(
-			"Attached files paired with paths in order; omit for session sources",
+			"Attachments in the same order as the destination paths",
 		),
 	from: z
 		.object({
@@ -60,7 +60,7 @@ export const transferInput = z.object({
 			paths: z
 				.array(z.string())
 				.min(1)
-				.describe("Source paths paired with local destinations"),
+				.describe("Source paths in the same order as the local destinations"),
 		})
 		.optional(),
 	to: z
@@ -69,7 +69,7 @@ export const transferInput = z.object({
 			paths: z
 				.array(z.string())
 				.min(1)
-				.describe("Destinations paired with source paths in order"),
+				.describe("Destination paths in the same order as the local sources"),
 		})
 		.optional(),
 	overwrite: z.boolean().optional().describe("Overwrite existing target files"),
@@ -78,7 +78,7 @@ export const transferInput = z.object({
 export type TransferInput = z.infer<typeof transferInput>;
 
 export const transferDescription =
-	"Import attached files with files, send local files to a session with to, or retrieve session files with from.";
+	"Copy files between sessions or import attachments into the selected workspace.";
 
 export async function transferFiles(
 	args: TransferInput,

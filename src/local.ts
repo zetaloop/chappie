@@ -26,7 +26,7 @@ export interface NativeResult {
 const definitions = [
 	tool(
 		"remote_sessions",
-		"List devices and agent workspaces, including this session's ID. Use the workspace chosen for this task. Its cwd is where tools run; a session in ~ can have ongoing work. If the intended workspace is unclear, ask which to use or propose opening a new one.",
+		"List connected devices and sessions using Chappie's Remote model. `self` is the caller's ID. Use the workspace the user specifies or the one established for this task. A matching directory alone isn't enough, especially in `~`, where sessions often span projects. Ask which conversation to resume if unclear, or propose a new workspace if none fits. If the user asks about an unlisted conversation, you can read its saved history from the chosen workspace on that device.",
 		z.object({}),
 		async (session, _args, signal) =>
 			textResult(await session.sessions(signal)),
@@ -40,7 +40,7 @@ const definitions = [
 	),
 	tool(
 		"remote_tools",
-		"Read native tool definitions from a Chappie session. Follow the instructions at globalAgents.path when provided.",
+		"Get tool definitions from the chosen workspace. This can start a turn. Follow the instructions at `globalAgents.path` if provided.",
 		z.object({
 			sessionId: z.string().min(1),
 			names: z.array(z.string()).min(1).optional(),
@@ -56,7 +56,7 @@ const definitions = [
 	),
 	tool(
 		"remote_call",
-		"Execute one native tool batch in a Chappie session using definitions from remote_tools.",
+		"Run one or more tools in the target session using the definitions from `remote_tools`.",
 		z.object({
 			sessionId: z.string().min(1),
 			calls: callsInput,
@@ -66,7 +66,7 @@ const definitions = [
 	),
 	tool(
 		"remote_chat",
-		"Explain progress in the remote session while work continues, or answer a model request using replyTo.",
+		"Share progress in the remote session, or use `replyTo` to answer a model request.",
 		chatInput.extend({ sessionId: z.string().min(1) }),
 		async (session, { sessionId, text, replyTo }, signal) =>
 			remoteResult(
@@ -79,7 +79,7 @@ const definitions = [
 	),
 	tool(
 		"remote_exit",
-		"Send your final assistant message and finish the remote turn.",
+		"Send your final reply and end the remote turn.",
 		exitInput.extend({ sessionId: z.string().min(1) }),
 		async (session, { sessionId, text }, signal) =>
 			remoteResult(

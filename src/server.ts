@@ -95,8 +95,8 @@ export function createServer(
 			...tool,
 			title: "Session environment",
 			description:
-				"Read the workspace environment and tool catalog." +
-				(http ? "" : " In ChatGPT, select it as this conversation's default."),
+				"Read the selected workspace's environment and tool catalog. This can start a turn." +
+				(http ? "" : " In ChatGPT, this also sets the default workspace for this conversation."),
 			inputSchema: z.object({ sessionId }),
 		},
 		handle(async (args, context) => {
@@ -113,9 +113,9 @@ export function createServer(
 		"chat",
 		{
 			...tool,
-			title: "Send a progress update",
+			title: "Send a message",
 			description:
-				"Explain progress in the session while work continues, or answer a model request using replyTo.",
+				"Share progress in the session, or use `replyTo` to answer a model request.",
 			inputSchema: chatInput.extend({ sessionId }),
 		},
 		handle(async (args, context) => {
@@ -136,8 +136,8 @@ export function createServer(
 			...tool,
 			title: "Finish the remote turn",
 			description:
-				"Send the final assistant message and finish the turn." +
-				(http ? "" : " Clears the default if it points to this session."),
+				"Send your final reply and end the remote turn." +
+				(http ? "" : " In ChatGPT, exiting the default session clears that selection."),
 			inputSchema: exitInput.extend({ sessionId }),
 		},
 		handle(async ({ text, sessionId }, context) => {
@@ -160,13 +160,14 @@ export function createServer(
 		{
 			...tool,
 			title: "Native tools",
-			description: "Read full native tool definitions for use with call.",
+			description:
+				"Get the selected workspace's native tool definitions for `call`. This can start a turn.",
 			inputSchema: z.object({
 				names: z
 					.array(z.string())
 					.min(1)
 					.optional()
-					.describe("Tool names to describe; omit to return every active tool"),
+					.describe("Omit this list to get all active tools"),
 				sessionId,
 			}),
 		},
@@ -197,7 +198,7 @@ export function createServer(
 			...tool,
 			title: "Run native tools",
 			description:
-				"Run one native tool batch using the definitions returned by tools.",
+				"Run one or more tools in the selected session using the definitions from `tools`.",
 			inputSchema: callInput.safeExtend({ sessionId }),
 		},
 		handle(async (args, context) => {
@@ -216,7 +217,7 @@ export function createServer(
 		{
 			...tool,
 			title: "Transfer files",
-			description: `${transferDescription} Omit files, from, and to to return file links.`,
+			description: `${transferDescription} To get download links, supply just \`sessionId\` and \`paths\`.`,
 			inputSchema: transferInput.extend({ sessionId }),
 			...(http ? {} : { _meta: { "openai/fileParams": ["files"] } }),
 		},
@@ -236,7 +237,8 @@ export function createServer(
 		{
 			...tool,
 			title: "Session history",
-			description: "Read a session's native conversation records.",
+			description:
+				"Read the conversation recorded by the agent in a workspace listed by `sessions`.",
 			inputSchema: z.object({ sessionId }),
 		},
 		handle(async (args, context) => {
@@ -277,7 +279,7 @@ export function createServer(
 			...tool,
 			title: "Sessions",
 			description:
-				"List connected devices and the user's agent workspaces reachable through Chappie.",
+				"List connected devices and sessions using Chappie's Remote model. Use `history` to find the conversation to resume. If the task has no workspace, propose starting one.",
 			inputSchema: z.object({}),
 		},
 		handle(async (_args, context) => {

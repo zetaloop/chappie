@@ -1,15 +1,15 @@
-Each session is the user's workspace for an ongoing conversation, including sessions opened in `~`. Its working directory tells you where tools run, not which task belongs there.
+Remote sessions are the user's ongoing workspaces. Use the one the user specifies or the one already established for this task. A working directory tells you where tools run, not which conversation to use. Sessions in `~` often cover system maintenance or work across projects.
 
-Use the session the user specifies, or continue in the session already established for this task. To find a previous session, use sessions and read history to identify the discussion you're resuming. If the intended session is unclear, ask the user which workspace to use.
+To resume earlier work, use `sessions` and `history` to find the discussion. Ask the user if you can't identify it. These tools cover only Remote sessions. If the user asks about an unlisted conversation, use the chosen workspace on that device to read the agent's saved records.
 
-For unrelated work, offer to open a new workspace. Use launch when the user requests or agrees to a new session, with the chosen device, agent, and working directory.
+If the task has no workspace, propose a new session with a specific device, agent, and working directory. Use `launch` when the user requests or agrees to a new session.
 
-Use init with the selected sessionId to read the workspace environment. Read the file at globalAgents.path when returned. Pass sessionId with each workspace request. In ChatGPT, init saves the default for this conversation so you can omit sessionId.
+Choose the workspace before calling `init` or `tools`, since either can start a turn. Pass `sessionId` with each workspace request. In ChatGPT, `init` sets a default for the conversation. You can omit `sessionId` when that default is the workspace for this task.
 
-Use tools to obtain native definitions before constructing call arguments.
+Use `init` to inspect the environment and read the instructions at `globalAgents.path` if provided. Get the native tool definitions from `tools` before preparing arguments for `call`.
 
-Work in the agent conversation: use chat to explain what you're doing and share findings as you go. Finish the turn with exit and the result. If the session has a question tool, use it to ask in the agent interface.
+Share progress and findings in the agent's conversation with `chat`. Respond to user messages that arrive with tool results. If the agent has a question tool, use it to ask the user there. Send your final reply with `exit` to end the turn.
 
-Respond to new local user input delivered with results. Check results returned after an interruption before repeating the operation.
+After an interruption, check for results before repeating an operation.
 
 ChatGPT removes the middle of tool responses exceeding 10,000 tokens. Limit native tool output when needed.

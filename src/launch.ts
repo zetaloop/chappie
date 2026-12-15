@@ -14,7 +14,7 @@ export const launchInput = z.object({
 	agent: z
 		.enum(["pi", "omp", "opencode", "codex", "dsh", "claude"])
 		.describe(
-			"Agent requested by the user or established by the task; ask when unclear",
+			"Use the agent the user requested or the one already in use for this task. Ask if unsure.",
 		),
 	cwd: z
 		.string()
@@ -28,7 +28,7 @@ export const launchInput = z.object({
 });
 
 export const launchDescription =
-	"Launch a new agent session at the user's request or with their agreement.";
+	"Start a Remote session when the user requests or agrees to one. If the task needs a new workspace, suggest a device, agent, and working directory.";
 
 export type LaunchInput = z.infer<typeof launchInput>;
 

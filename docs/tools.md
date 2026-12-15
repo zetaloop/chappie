@@ -16,7 +16,9 @@ Chappie provides these tools over stdio and [Streamable HTTP](setup.md#streamabl
 
 ## Sessions
 
-Use `sessions` to find candidates and `history` to match their recorded work to the task. `history` returns native conversation records as text, with attachment metadata.
+Use `sessions` and `history` to find the conversation you're continuing. `history` returns native conversation records as text, with attachment metadata.
+
+Several workspaces can share a directory, and a session in `~` may span many projects. Choose the workspace before calling `init` or `tools`: reading the tool catalog can start a turn.
 
 Pass the workspace's `sessionId` with each request, including `init`. In ChatGPT, `init` also saves the default session for that conversation. You can then omit `sessionId` or specify another target for a single request. Saved defaults survive broker restarts.
 
@@ -26,7 +28,7 @@ The optional `activity` describes the current request: a `call` lists its tool n
 
 ## Starting a session
 
-Use `launch` when the user explicitly requests or agrees to creating a new session:
+If the task has no workspace, propose a device, agent and working directory. Use `launch` when the user requests or agrees to a new session:
 
 ```json
 {
