@@ -1,26 +1,26 @@
 # Tools
 
-ChatGPT uses the tools below. Agent sessions also provide [local tools](#local-tools).
+Chappie provides these tools over stdio and [Streamable HTTP](setup.md#streamable-http). Agent sessions also provide [local tools](#local-tools).
 
-| Tool       | Purpose                                                                      |
-| ---------- | ---------------------------------------------------------------------------- |
-| `sessions` | List connected devices and agent workspaces.                                 |
-| `launch`   | Start an agent session on a connected device.                                |
-| `init`     | Select this ChatGPT conversation's default session and read its environment. |
-| `tools`    | Read the selected session's native tool definitions.                         |
-| `call`     | Execute a native tool batch.                                                 |
-| `chat`     | Send an assistant message or answer a model request.                         |
-| `exit`     | Send a final message and end the remote turn.                                |
-| `history`  | Read a session's native records to identify its project and task.            |
-| `transfer` | Exchange files and images with ChatGPT or another session.                   |
+| Tool       | Purpose                                                           |
+| ---------- | ----------------------------------------------------------------- |
+| `sessions` | List connected devices and agent workspaces.                      |
+| `launch`   | Start an agent session on a connected device.                     |
+| `init`     | Read the workspace environment and tool catalog.                  |
+| `tools`    | Read the selected session's native tool definitions.              |
+| `call`     | Execute a native tool batch.                                      |
+| `chat`     | Send an assistant message or answer a model request.              |
+| `exit`     | Send a final message and end the remote turn.                     |
+| `history`  | Read a session's native records to identify its project and task. |
+| `transfer` | Import attachments, export files, or copy files between sessions. |
 
 ## Sessions
 
 Use `sessions` to find candidates and `history` to match their recorded work to the task. `history` returns native conversation records as text, with attachment metadata.
 
-Select the intended session with `init({ sessionId })`. This saves a default for the conversation; other tools use it unless given a `sessionId`. Several conversations can use the same session, and saved defaults survive broker restarts.
+Pass the workspace's `sessionId` with each request, including `init`. In ChatGPT, `init` also saves the default session for that conversation. You can then omit `sessionId` or specify another target for a single request. Saved defaults survive broker restarts.
 
-The list contains sessions using Chappie's Remote model. The `devices` array lists connected devices on which new sessions can be launched; `defaultSessionId` identifies this conversation's saved target.
+The list contains sessions using Chappie's Remote model. The `devices` array lists connected devices on which new sessions can be launched. In ChatGPT, `defaultSessionId` identifies the conversation's saved target.
 
 The optional `activity` describes the current request: a `call` lists its tool names, `chat` sends an assistant message, and `generation` lists the kinds of text requested by the agent.
 
@@ -40,20 +40,21 @@ Choose `device` from the returned `devices` array. `agent` selects `pi`, `omp`, 
 
 `mode` can select a DSH preset such as `cordis` (Creator), an OpenCode primary agent such as `plan`, or a Claude Code agent. Omit it to use the host's configured default.
 
-DSH opens the session in Desktop; terminal agents open in a new terminal. The session uses Chappie's Remote model. The result's `session.id` identifies it for subsequent operations. Use `init` to select it as this conversation's default.
+DSH opens the session in Desktop; terminal agents open in a new terminal. The session uses Chappie's Remote model. Use the returned `session.id` as `sessionId` in subsequent requests.
 
 ## Native tools
 
 `init` includes a short tool catalog. When `globalAgents.path` is returned, read that file for the agent's instructions. Use `tools` for full definitions:
 
 ```json
-{ "names": ["read", "bash"] }
+{ "sessionId": "<session-id>", "names": ["read", "bash"] }
 ```
 
 Names and parameters come from the selected agent. For example, a Pi session accepts this batch:
 
 ```json
 {
+	"sessionId": "<session-id>",
 	"calls": [
 		{ "name": "read", "arguments": { "path": "package.json" } },
 		{ "name": "read", "arguments": { "path": "src/index.ts" } }
@@ -71,13 +72,14 @@ ChatGPT removes the middle of tool responses exceeding 10,000 tokens. Limit nati
 
 ```json
 {
+	"sessionId": "<session-id>",
 	"text": "The parser accepts the input. I'm checking how its caller handles the result."
 }
 ```
 
-Messages and images entered in the agent arrive with later tool results. Results from interrupted calls may also arrive later; check them before repeating an operation.
+Messages and images entered in the agent arrive with later tool results. ChatGPT can also receive results from interrupted calls in the original conversation. After an interruption, check the returned results or the session's `history` before repeating an operation.
 
-Finish the turn with `exit({ text: "Windows build passed. The artifacts are in dist/." })`. `exit` clears the default when it points to the target session. If the target is offline, it reports that the message was not delivered.
+Send the final message with `exit` to finish the turn. This clears the conversation's default if it points to that session. If the target is offline, `exit` reports that the message was not delivered.
 
 When the agent requests a summary or title, the result includes its instructions and original input. Reply with `chat`, using the returned `request` ID as `replyTo`:
 
@@ -108,15 +110,18 @@ Pair destination paths with ChatGPT attachments:
 
 ChatGPT converts the attachment references into downloadable file objects. Chappie creates parent directories.
 
-### To ChatGPT
+### Export files
 
 Export files from the selected session:
 
 ```json
-{ "paths": ["build/output.zip", "renders/preview.png"] }
+{
+	"sessionId": "<session-id>",
+	"paths": ["build/output.zip", "renders/preview.png"]
+}
 ```
 
-ChatGPT downloads the returned file links from the source session and may ask for approval.
+Use `resources/read` with each returned link's URI to download the file. ChatGPT handles the download and may ask for approval.
 
 Native image results also carry `chappie://` references. Pass a reference to `transfer.paths` to retrieve those exact bytes, or use the original file path to export the source image.
 
@@ -139,6 +144,7 @@ Retrieve files using `from`:
 
 ```json
 {
+	"sessionId": "<destination-session>",
 	"paths": ["downloads/output.zip"],
 	"from": {
 		"sessionId": "<source-session>",

@@ -1,6 +1,6 @@
 # Setup and configuration
 
-The `chappie` command runs the broker and ChatGPT MCP server. When `connect` is configured, it runs as a client of that broker instead. Agent plugins also connect from their own devices.
+The `chappie` command runs the broker and MCP server. When `connect` is configured, it runs as a client of that broker instead. Agent plugins also connect from their own devices.
 
 ## Antigravity
 
@@ -90,9 +90,20 @@ Agent plugins provide `transfer` in every session. Enable `localTools` for the c
 | Setting               | Default      | Used by       | Purpose                                                                                |
 | --------------------- | ------------ | ------------- | -------------------------------------------------------------------------------------- |
 | `listen`              | `false`      | Broker        | Accept TCP connections; `true` uses port `24274`, or supply a port number.             |
+| `http`                | `false`      | Broker        | Serve [Streamable HTTP](#streamable-http) alongside stdio.                             |
 | `connect`             | Local socket | Clients       | Broker hostname, optionally followed by `:port`.                                       |
 | `localTools`          | `false`      | Agent plugins | Enable collaboration tools.                                                            |
 | `idleReminderMinutes` | `10`         | Agent plugins | Minutes to wait for the next remote action before showing a reminder; `0` disables it. |
+
+### Streamable HTTP
+
+Set `"http": true` in `~/.chappie/config.json` and restart the broker. The MCP endpoint is `/mcp` on `~/.chappie/mcp.sock` (on Windows, the broker's named pipe with `-mcp` appended).
+
+Anyone with access to this socket can run tools in connected workspaces. For remote access, use an authenticated HTTPS proxy. For example, configure [Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/concepts/routing/#supported-protocols) with a service such as `unix:/home/alex/.chappie/mcp.sock` and [Access token validation](https://developers.cloudflare.com/tunnel/reference/origin-parameters/#access). Enter `https://<hostname>/mcp` in the client.
+
+To start `cloudflared` with [otunnel](https://github.com/zetaloop/otunnel), set `cloudflared.token` in the profile that runs `chappie`. Reference the token by environment variable (`env:TUNNEL_TOKEN`) or absolute file path (`file:/home/alex/.config/tunnel-client/chappie.token`).
+
+For Gemini with [Cloudflare Access Managed OAuth](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/managed-oauth/), allow all six [Google redirect URLs](https://developers.google.com/connected-apps/mcp/oauth#authorization-code) in dynamic client registration, including the sandbox and test domains. Leave the client ID and secret blank in Gemini.
 
 ### Multiple devices
 

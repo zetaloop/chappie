@@ -1,6 +1,6 @@
 # Chappie
 
-Use ChatGPT to work through Pi, Oh My Pi, OpenCode, Codex, DeepSeek Harness, or Claude Code: edit projects, run commands, and exchange files and images. Agent sessions can also work with each other, on the same computer or across devices.
+Use ChatGPT or another MCP client to work through Pi, Oh My Pi, OpenCode, Codex, DeepSeek Harness, or Claude Code: edit projects, run commands, and exchange files and images. Agent sessions can also work with each other, on the same computer or across devices.
 
 ## Setup
 
@@ -16,7 +16,7 @@ Install Chappie in each participating agent:
 | [Antigravity](https://antigravity.google/)                          | [Desktop and CLI setup](docs/setup.md#antigravity)   |
 | [Claude Code](https://code.claude.com/)                             | [Plugin and model setup](docs/setup.md#claude-code)  |
 
-The broker connects these sessions to ChatGPT and to each other. Install it on one device:
+Install the broker on one device:
 
 ```sh
 pnpm add -g @zetaloop/chappie --config.minimum-release-age=0
@@ -42,6 +42,12 @@ Tool activity and assistant messages appear in the agent's interface. Messages e
 To continue from another chat or branch, ask ChatGPT to reconnect to the same agent session.
 
 To start fresh, ask for a new session in a directory on a connected device. Chappie opens it in the selected agent with the Remote model.
+
+## With other MCP clients
+
+For a local stdio client, use `chappie` as the server command. To share the broker already running through otunnel, [enable Streamable HTTP](docs/setup.md#streamable-http) and connect the client to your `/mcp` endpoint.
+
+In Gemini, add the HTTPS endpoint as a [custom app](https://support.google.com/gemini/answer/17209137). Select `@Chappie` in the first message of a new chat.
 
 ## Between agents
 

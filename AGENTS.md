@@ -1,6 +1,6 @@
 # Chappie
 
-Chappie connects ChatGPT and native coding-agent sessions. One TypeScript package contains the broker CLI and host integrations.
+Chappie connects MCP clients and native coding-agent sessions. One TypeScript package contains the broker CLI and host integrations.
 
 ## Architecture
 
@@ -8,7 +8,9 @@ Chappie connects ChatGPT and native coding-agent sessions. One TypeScript packag
 
 `Client` provides device registration and terminal launching for plugins and standalone processes. The broker routes a launch to an available client on the requested device and returns the newly registered session.
 
-The broker owns ChatGPT conversation bindings, pending results, and resource routes. Agent sessions connect as requesters; those using the Chappie provider also register as targets. ChatGPT and local tools use the same session operations.
+The stdio and Streamable HTTP endpoints share one broker. A workspace ID selects the target. ChatGPT's conversation ID on stdio identifies the owner of a saved default and any deferred results.
+
+Agent sessions connect as requesters; those using the Chappie provider also register as targets. MCP and local tools use the same session operations.
 
 Requests are ordered per session, with execution inside a tool batch managed by the host. Host generation requests carry their original input through a separate output stream, allowing replies to arrive during an active operation.
 

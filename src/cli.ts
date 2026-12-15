@@ -15,7 +15,7 @@ const usage = "Usage: chappie [antigravity | codex [setup]]";
 
 if (values.help) {
 	console.log(
-		`${usage}\n\nRun the broker and ChatGPT MCP server, or connect as a client when connect is configured.\nThe antigravity and codex commands run their respective plugins.\nUse codex setup to write the model catalog to ~/.chappie/codex.json.`,
+		`${usage}\n\nRun the broker and MCP server, or connect as a client when connect is configured.\nThe antigravity and codex commands run their respective plugins.\nUse codex setup to write the model catalog to ~/.chappie/codex.json.`,
 	);
 } else if (values.version) {
 	console.log(packageJson.version);
