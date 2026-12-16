@@ -131,6 +131,7 @@ export function toolHeading(
 }
 
 export interface ResultRow<T extends Block> {
+	label?: string;
 	title?: string;
 	summary?: string;
 	shell?: boolean;
@@ -150,30 +151,64 @@ function header(block: Block | undefined) {
 
 function updates<T extends Block>(
 	content: readonly T[],
+	details: unknown,
 	expanded: boolean,
 ): ResultRow<T>[] {
 	if (!content.length) return [];
-	const data = header(content[0]);
-	if (typeof data?.sessionId !== "string") return [{ content }];
-	const session = expanded && data.sessionId;
-	let label: string;
-	if (typeof data.input === "string")
-		label = line("← User", session, expanded && data.input);
-	else if (typeof data.request === "string")
-		label = line("←", data.kind, session, expanded && data.request);
-	else if (typeof data.deferredResult === "string")
-		label = line(
-			"Deferred result",
-			session,
-			expanded && data.deferredResult,
-			expanded && data.requestId,
-			data.cwd,
-			data.error,
-		);
-	else return [{ content }];
-	if (expanded && typeof data.instructions === "string")
-		label += `\n${data.instructions}`;
-	return [{ content: [{ type: "text", text: label }, ...content.slice(1)] }];
+	const sizes = fields(details).updates;
+	if (!Array.isArray(sizes)) return [{ content }];
+	const rows: ResultRow<T>[] = [];
+	let start = 0;
+	for (const size of sizes) {
+		const data = header(content[start]);
+		if (
+			!data ||
+			!Number.isInteger(size) ||
+			size < 1 ||
+			start + size > content.length
+		)
+			return [{ content }];
+		const body = content.slice(start + 1, start + size);
+		start += size;
+		const session = expanded && data.sessionId;
+		if (typeof data.input === "string")
+			rows.push({
+				label: line("← User", session, expanded && data.input),
+				content: body,
+			});
+		else if (typeof data.request === "string") {
+			const label = line("←", data.kind, session, expanded && data.request);
+			rows.push({
+				label:
+					expanded && typeof data.instructions === "string"
+						? `${label}\n${data.instructions}`
+						: label,
+				content: expanded ? body : [],
+			});
+		} else if (typeof data.deferredResult === "string")
+			rows.push({
+				label: line(
+					"Deferred result",
+					session,
+					expanded && data.deferredResult,
+					expanded && data.requestId,
+					data.cwd,
+					data.error,
+				),
+				content: body,
+			});
+		else if (typeof data.toolName === "string")
+			rows.push({
+				title: line(data.toolName, expanded && data.toolCallId),
+				isError: !!data.isError,
+				content:
+					expanded || data.isError
+						? body
+						: body.filter((block) => block.type === "image"),
+			});
+		else return [{ content }];
+	}
+	return start === content.length ? rows : [{ content }];
 }
 
 export function resultRows<T extends Block>(
@@ -190,7 +225,7 @@ export function resultRows<T extends Block>(
 		if (!transfer?.device) return [{ content }];
 		return [
 			...transferRows(args, transfer, formatSize),
-			...updates(rest, expanded),
+			...updates(rest, details, expanded),
 		];
 	}
 	const data = header(head);
@@ -240,7 +275,7 @@ export function resultRows<T extends Block>(
 			}
 			if (typeof data.cancelled === "string")
 				rows.push({ title: data.cancelled, isError: true, content: [] });
-			return rows.concat(updates(content.slice(end), expanded));
+			return rows.concat(updates(content.slice(end), details, expanded));
 		}
 		case "remote_sessions": {
 			if (!Array.isArray(data.sessions) || !Array.isArray(data.devices))
@@ -330,5 +365,5 @@ export function resultRows<T extends Block>(
 		default:
 			return [{ content }];
 	}
-	return rows.concat(updates(rest, expanded));
+	return rows.concat(updates(rest, details, expanded));
 }

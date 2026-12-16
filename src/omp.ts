@@ -242,6 +242,8 @@ export default async function chappie(omp: ExtensionAPI): Promise<void> {
 								}),
 							]
 						: [];
+					if (row.label)
+						title.push(jsx("text", { spans: [{ t: row.label, s: "accent" }] }));
 					for (const { path, hunks } of row.files ?? [])
 						title.push(jsx("diff", { path, hunks }));
 					const text = row.content

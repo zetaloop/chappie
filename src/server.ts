@@ -8,17 +8,17 @@ import * as z from "zod";
 import packageJson from "../package.json" with { type: "json" };
 import { type Source, source } from "./activity.ts";
 import type { Broker } from "./broker.ts";
-import { deliveryContent } from "./delivery.ts";
+import { deliveryGroups } from "./delivery.ts";
 import { transferDescription, transferInput } from "./files.ts";
 import { launchDescription, launchInput } from "./launch.ts";
 import {
+	batchResult,
 	callInput,
 	callsInput,
 	chatInput,
 	exitInput,
-	inputContent,
+	inputGroups,
 	parseCalls,
-	toolResult,
 } from "./tools.ts";
 
 const instructions = readFileSync(
@@ -325,14 +325,20 @@ export function createServer(
 	return server;
 }
 
+function toolResult(result: Parameters<typeof batchResult>[0]) {
+	const output = batchResult(result);
+	output.content.push(...inputGroups(result.inputs).flat());
+	return output;
+}
+
 function textResult(
 	value: unknown,
-	inputs: Parameters<typeof inputContent>[0] = [],
+	inputs: Parameters<typeof inputGroups>[0] = [],
 ) {
 	return {
 		content: [
 			{ type: "text" as const, text: JSON.stringify(value) },
-			...inputContent(inputs),
+			...inputGroups(inputs).flat(),
 		],
 	};
 }
@@ -344,7 +350,7 @@ async function finishResult<
 	const chatId = context.origin.clientId;
 	if (!chatId) return result;
 	const deliveries = broker.deliveries(chatId);
-	const content = [...result.content, ...deliveryContent(deliveries)];
+	const content = [...result.content, ...deliveryGroups(deliveries).flat()];
 	await broker.acknowledge(deliveries, context.signal);
 	return { ...result, content };
 }

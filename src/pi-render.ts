@@ -165,6 +165,8 @@ export function renderResult(
 				invocation(name, context.args, theme, expanded, result.details),
 			);
 		for (const row of rows) {
+			if (row.label)
+				view.addChild(new Text(theme.fg("accent", row.label), 0, 0));
 			if (row.title) {
 				const icon = row.isError
 					? theme.fg("error", "✗")
@@ -184,7 +186,9 @@ export function renderResult(
 			if (!body) continue;
 			const text = new Text(
 				theme.fg(
-					(row.isError ?? context.isError) ? "error" : "toolOutput",
+					(row.isError ?? (!row.label && context.isError))
+						? "error"
+						: "toolOutput",
 					body,
 				),
 				0,

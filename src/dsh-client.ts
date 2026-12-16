@@ -53,12 +53,21 @@ function ToolRow(
 	const target = destination(name, details);
 	const message = outgoingMessage(name, args, expanded);
 	const first = rows[0]?.content[0];
+	const action =
+		summary || (first?.type === "text" && first.text.split("\n", 1)[0]);
 	const captions = rows.flatMap((row) => {
-		if (name !== "remote_call" || row.isError === undefined) return [];
+		const preview = row.content
+			.find((block) => block.type === "text")
+			?.text?.split("\n", 1)[0];
+		if (row.label) return [row.label, ...(preview ? [preview] : [])];
+		if (row.isError === undefined || (!row.title && name !== "remote_call"))
+			return [];
 		return [
 			`${row.isError ? "✗" : "✓"} ${row.title ?? summary}${row.summary ? `  ${row.summary}` : ""}`,
+			...(row.isError && preview ? [preview] : []),
 		];
 	});
+	if (name !== "remote_call" && action) captions.unshift(action);
 	const labels = { copyLabel: props.t("copy"), copiedLabel: props.t("copied") };
 	const code = (code: string, lang?: string) =>
 		h(CodeBlock, { code, lang, ...labels });
@@ -72,9 +81,7 @@ function ToolRow(
 			running: props.phase !== "result",
 			onToggle: toggle,
 			expandOnRowClick: true,
-			collapsedContent: captions.length
-				? captions.join("  ")
-				: summary || (first?.type === "text" && first.text.split("\n", 1)[0]),
+			collapsedContent: captions.join("  ") || action,
 		},
 		expanded &&
 			(message
@@ -104,6 +111,7 @@ function ToolRow(
 				return h(
 					Fragment,
 					{ key: i },
+					row.label && h("strong", null, row.label),
 					row.title &&
 						h("strong", null, `${row.isError ? "✗" : "✓"} ${row.title}`),
 					row.summary && h("span", null, `  ${row.summary}`),

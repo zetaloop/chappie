@@ -62,14 +62,12 @@ export function parseCalls(input: z.infer<typeof callInput>): ToolInput[] {
 	);
 }
 
-export function toolResult(
+export function batchResult(
 	result: ChatResult | CallResult,
-	replyTool: "chat" | "remote_chat" = "chat",
 	onResult?: (child: ToolResultMessage, end: number) => void,
 ) {
 	const {
 		session: { id: sessionId, cwd },
-		inputs,
 		cancelled,
 	} = result;
 	const toolResults = "toolResults" in result ? result.toolResults : [];
@@ -89,17 +87,17 @@ export function toolResult(
 		onResult?.(child, content.length);
 	}
 	return {
-		content: [...content, ...inputContent(inputs, replyTool)],
+		content,
 		isError: Boolean(cancelled) || toolResults.some((result) => result.isError),
 	};
 }
 
-export function inputContent(
+export function inputGroups(
 	inputs: SessionInput[],
 	replyTool: "chat" | "remote_chat" = "chat",
 ) {
 	const callTool = replyTool === "chat" ? "call" : "remote_call";
-	return inputs.flatMap((input) => {
+	return inputs.map((input) => {
 		const { id, sessionId } = input;
 		if ("request" in input) {
 			const task =

@@ -1,6 +1,6 @@
 import * as z from "zod";
 import type { Config } from "./config.ts";
-import { deliveryContent } from "./delivery.ts";
+import { deliveryGroups } from "./delivery.ts";
 import { transferDescription, transferInput } from "./files.ts";
 import type { Content } from "./host.ts";
 import type { CallResult, ChatResult, SessionInput } from "./ipc.ts";
@@ -9,17 +9,17 @@ import { type CallRange, callPreview } from "./preview.ts";
 import { resourceDescriptors } from "./resources.ts";
 import type { Session } from "./session.ts";
 import {
+	batchResult,
 	callsInput,
 	chatInput,
 	exitInput,
-	inputContent,
+	inputGroups,
 	type ToolInput,
-	toolResult,
 } from "./tools.ts";
 
 export interface NativeResult {
 	content: Content[];
-	details?: unknown;
+	details?: object;
 	isError?: boolean;
 }
 
@@ -135,7 +135,7 @@ function tool<S extends z.ZodObject>(
 		args: z.output<S>,
 		signal?: AbortSignal,
 		options?: ToolOptions,
-	) => Promise<NativeResult>,
+	) => Promise<NativeResult & { inputs?: SessionInput[]; view?: object }>,
 ) {
 	return {
 		name,
@@ -147,29 +147,38 @@ function tool<S extends z.ZodObject>(
 			signal?: AbortSignal,
 			options?: ToolOptions,
 		) => {
-			const result = await execute(
-				session,
-				parameters.parse(args),
-				signal,
-				options,
-			);
-			return {
-				...result,
-				content: [
-					...result.content,
-					...nativeContent(deliveryContent(session.deliveries())),
-				],
-			};
+			const {
+				inputs = [],
+				view,
+				...result
+			} = await execute(session, parameters.parse(args), signal, options);
+			const groups = [
+				...inputGroups(inputs, "remote_chat"),
+				...deliveryGroups(session.deliveries()),
+			];
+			for (const blocks of groups)
+				result.content.push(...nativeContent(blocks));
+			const display = options?.display;
+			if (display && (view || groups.length)) {
+				const meta = {
+					...result.details,
+					...view,
+					...(groups.length && {
+						updates: groups.map((blocks) => blocks.length),
+					}),
+				};
+				if (display === true) result.details = meta;
+				else display(meta);
+			}
+			return result;
 		},
 	};
 }
 
-function textResult(value: unknown, inputs: SessionInput[] = []): NativeResult {
+function textResult(value: unknown, inputs: SessionInput[] = []) {
 	return {
-		content: [
-			{ type: "text", text: JSON.stringify(value) },
-			...inputContent(inputs, "remote_chat"),
-		],
+		content: [{ type: "text" as const, text: JSON.stringify(value) }],
+		inputs,
 	};
 }
 
@@ -177,10 +186,10 @@ function remoteResult(
 	result: ChatResult | CallResult,
 	{ display }: ToolOptions = {},
 	calls?: ToolInput[],
-): NativeResult {
+) {
 	const { device, name, cwd } = result.session;
 	const ranges: CallRange[] = [];
-	const output = toolResult(result, "remote_chat", (child, end) => {
+	const output = batchResult(result, (child, end) => {
 		const call = display && calls?.[ranges.length];
 		const view = call && callPreview(call, child, cwd);
 		ranges.push({ end, isError: child.isError, ...(view && { view }) });
@@ -188,31 +197,32 @@ function remoteResult(
 	const details =
 		"toolResults" in result
 			? {
-					calls: ranges,
+					calls:
+						typeof display === "function"
+							? ranges.map(({ end, isError }) => ({ end, isError }))
+							: ranges,
 					resources: result.toolResults.flatMap((child) =>
 						resourceDescriptors(child.details),
 					),
 				}
 			: undefined;
-	const response: NativeResult = {
+	return {
 		content: nativeContent(output.content),
+		inputs: result.inputs,
 		...(output.isError ? { isError: true } : {}),
+		...(details && { details }),
+		...(display && {
+			view: {
+				device,
+				...(name && { name }),
+				...(details && { calls: ranges }),
+			},
+		}),
 	};
-	const meta = { ...details, device, ...(name && { name }) };
-	if (display === true) response.details = meta;
-	else if (typeof display === "function") {
-		display(meta);
-		if (details)
-			response.details = {
-				...details,
-				calls: ranges.map(({ end, isError }) => ({ end, isError })),
-			};
-	} else if (details) response.details = details;
-	return response;
 }
 
 function nativeContent(
-	content: ReturnType<typeof toolResult>["content"],
+	content: ReturnType<typeof batchResult>["content"],
 ): Content[] {
 	return content.map((block) =>
 		block.type === "resource_link"

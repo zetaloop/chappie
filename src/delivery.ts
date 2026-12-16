@@ -37,19 +37,21 @@ export function toolResultContent(
 	];
 }
 
-export function deliveryContent(deliveries: DeliveryRecord[]) {
+export function deliveryGroups(deliveries: DeliveryRecord[]) {
 	return deliveries.flatMap((delivery) => [
-		{
-			type: "text" as const,
-			text: JSON.stringify({
-				deferredResult: delivery.id,
-				requestId: delivery.requestId,
-				sessionId: delivery.sessionId,
-				cwd: delivery.cwd,
-				error: delivery.error,
-			}),
-		},
-		...delivery.toolResults.flatMap((result) =>
+		[
+			{
+				type: "text" as const,
+				text: JSON.stringify({
+					deferredResult: delivery.id,
+					requestId: delivery.requestId,
+					sessionId: delivery.sessionId,
+					cwd: delivery.cwd,
+					error: delivery.error,
+				}),
+			},
+		],
+		...delivery.toolResults.map((result) =>
 			toolResultContent(result, delivery.sessionId),
 		),
 	]);
