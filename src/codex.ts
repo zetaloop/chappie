@@ -7,6 +7,7 @@ import {
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
 import mime from "mime";
+import { hasContent } from "./activity.ts";
 import { AppServer, type RpcMessage } from "./appserver.ts";
 import { type Config, readConfig } from "./config.ts";
 import { Desktop, type DesktopMessage } from "./desktop.ts";
@@ -40,6 +41,7 @@ interface RequestMetadata {
 
 interface Thread {
 	id: string;
+	preview?: string;
 	cwd: string;
 	name: string | null;
 	model: string | null;
@@ -47,7 +49,12 @@ interface Thread {
 	status: { type: string };
 }
 
-interface Item {
+interface Timing {
+	startedAtMs?: number | null;
+	completedAtMs?: number | null;
+}
+
+interface Item extends Timing {
 	id: string;
 	type: string;
 	content?: Record<string, unknown>[];
@@ -112,6 +119,7 @@ async function* loaded(connection: AppServer): AsyncGenerator<string> {
 
 interface DesktopTurn {
 	turnId: string | null;
+	itemTimingsById?: Record<string, Timing>;
 	status: string;
 	items: Item[];
 	error?: Turn["error"];
@@ -142,6 +150,38 @@ interface Patch {
 }
 
 type Connection = AppServer | { desktop: Desktop; owner: string };
+
+function turnActivity(items: Item[], timings?: Record<string, Timing>) {
+	let latest = 0;
+	for (const item of items) {
+		switch (item.type) {
+			case "userMessage":
+				if (!hasContent(item.content)) continue;
+				break;
+			case "steeringUserMessage":
+				if (!item.serverUserMessageId || !hasContent(item.input)) continue;
+				break;
+			case "agentMessage":
+				if (!item.text) continue;
+				break;
+			case "commandExecution":
+			case "fileChange":
+			case "functionCallOutput":
+			case "mcpToolCall":
+			case "dynamicToolCall":
+			case "collabAgentToolCall":
+			case "imageView":
+			case "imageGeneration":
+			case "webSearch":
+				break;
+			default:
+				continue;
+		}
+		const time = timings?.[item.id] ?? item;
+		latest = Math.max(latest, time.completedAtMs ?? time.startedAtMs ?? 0);
+	}
+	return latest || undefined;
+}
 
 function desktopThread(snapshot: Snapshot): Thread {
 	return {
@@ -236,6 +276,36 @@ class CodexSession implements Host {
 			skills: result.data.flatMap((entry) => entry.skills),
 			...(globalAgents ? { globalAgents } : {}),
 		};
+	}
+
+	async lastActiveAt() {
+		if (!(this.connection instanceof AppServer)) return;
+		let cursor: string | null = null;
+		do {
+			let page: Page<Turn>;
+			try {
+				page = await this.connection.request("thread/turns/list", {
+					threadId: this.thread.id,
+					itemsView: "full",
+					limit: 1,
+					cursor,
+				});
+			} catch (error) {
+				// A thread has no readable rollout until the first user message.
+				if (
+					!cursor &&
+					!this.thread.preview &&
+					(error as { code?: number }).code === -32600
+				)
+					return;
+				throw error;
+			}
+			for (const turn of page.data) {
+				const time = turnActivity(turn.items);
+				if (time) return time;
+			}
+			cursor = page.nextCursor;
+		} while (cursor);
 	}
 
 	async history(signal: AbortSignal): Promise<string> {
@@ -344,10 +414,11 @@ class CodexSession implements Host {
 					: undefined;
 		if (
 			id &&
-			(item.content ?? item.input)?.length &&
+			hasContent(item.content ?? item.input) &&
 			!this.#seenInputs.has(id)
 		) {
 			this.#seenInputs.add(id);
+			this.session.touch(item.completedAtMs ?? item.startedAtMs ?? Date.now());
 			this.#inputs.set(id, {
 				id,
 				sessionId: this.thread.id,
@@ -366,6 +437,14 @@ class CodexSession implements Host {
 		const current =
 			turns.find(({ turn }) => turn.turnId === this.turn) ??
 			turns.findLast(({ turn }) => turn.status === "inProgress");
+		this.session.update();
+		for (const { turn } of turns.reverse()) {
+			const time = turnActivity(turn.items, turn.itemTimingsById);
+			if (time) {
+				this.session.touch(time);
+				break;
+			}
+		}
 		if (current) {
 			this.#desktopTurn = current.key;
 			if (current.turn.turnId) this.turn = current.turn.turnId;
@@ -378,7 +457,6 @@ class CodexSession implements Host {
 					error: current.turn.error ?? null,
 				});
 		}
-		this.session.update();
 	}
 
 	async patches(patches: Patch[]): Promise<void> {

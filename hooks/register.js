@@ -51,6 +51,13 @@ async function control($, base, request) {
 			case "history":
 				value = historyText(await $.session.messages({ as: "api" }));
 				break;
+			case "transcript": {
+				const { transcriptPath } = await $.session.info();
+				const rows = await $.session.messages({ last: 1 });
+				if ("deny" in rows) throw new Error(rows.deny);
+				value = { path: transcriptPath, leaf: rows.at(-1)?.uuid };
+				break;
+			}
 			case "payload":
 				value = payloads.get(request.payload);
 				if (value === undefined)
@@ -223,7 +230,12 @@ export function register(on) {
 		if (!e.agentId && (await $.session.model()) === "remote") {
 			turn = e.turnId;
 			results.length = 0;
-			await post(await connect($), "start", { turnId: turn }, $);
+			await post(
+				await connect($),
+				"start",
+				{ turnId: turn, prompt: !!e.text },
+				$,
+			);
 		}
 		return next(e);
 	});

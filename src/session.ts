@@ -511,12 +511,15 @@ export class Session {
 			this.#lastActiveAt = time;
 			if (time instanceof Promise) {
 				void time
+					.catch((error: unknown) => {
+						console.error(error);
+					})
 					.then((value) => {
 						if (this.#lastActiveAt !== time) return;
-						this.#lastActiveAt = value;
-						if (value !== undefined) return this.#sync();
+						this.#lastActiveAt = value ?? undefined;
+						return this.#sync();
 					})
-					.catch((error: unknown) => console.error(error));
+					.catch(() => {});
 			}
 		}
 
@@ -579,7 +582,12 @@ export class Session {
 
 	async #sync(): Promise<void> {
 		const connection = this.#connection;
-		if (!connection?.connected || !this.#host?.active()) return;
+		if (
+			!connection?.connected ||
+			!this.#host?.active() ||
+			this.#lastActiveAt instanceof Promise
+		)
+			return;
 		const id = this.#nextRequestId++;
 		const completion = Promise.withResolvers<void>();
 		this.#syncs.set(id, completion);

@@ -20,6 +20,7 @@ import { discover, headers } from "@opencode/client/service";
 import type { Model, Plugin, Provider } from "@opencode/plugin";
 import { Tool } from "@opencode/plugin/effect";
 import * as z from "zod";
+import { hasContent } from "./activity.ts";
 import { type Config, readConfig } from "./config.ts";
 import { historyText } from "./history.ts";
 import type {
@@ -117,29 +118,54 @@ class OpenSession implements Host {
 			...(globalAgents ? { globalAgents } : {}),
 		};
 	}
-	async history(signal: AbortSignal): Promise<string> {
+	async *#messages(signal?: AbortSignal) {
 		const client = await this.#client();
-		const messages: SessionMessageInfo[] = [];
 		let cursor: string | undefined;
-		let current = this.info.revert === undefined;
+		const boundary = this.info.revert?.messageID;
+		let current = !boundary;
 		do {
 			const page = await client.message.list(
 				{
 					sessionID: this.info.id,
 					...(cursor ? { cursor } : { order: "desc" as const }),
 				},
-				{ signal },
+				signal ? { signal } : undefined,
 			);
 			for (const message of page.data) {
 				if (!current) {
-					if (message.id === this.info.revert?.messageID) current = true;
+					if (message.id === boundary) current = true;
 					continue;
 				}
-				messages.push(message);
+				yield message;
 			}
 			cursor = page.cursor.next ?? undefined;
 		} while (cursor);
+	}
+	async history(signal: AbortSignal): Promise<string> {
+		const messages: SessionMessageInfo[] = [];
+		for await (const message of this.#messages(signal)) messages.push(message);
 		return historyText(messages.reverse());
+	}
+	async lastActiveAt() {
+		for await (const message of this.#messages()) {
+			if (message.type === "user") return message.time.created;
+			if (message.type === "shell")
+				return message.time.completed ?? message.time.created;
+			if (message.type === "assistant" && hasContent(message.content)) {
+				let time =
+					message.time.completed ??
+					message.time.streamed ??
+					message.time.created;
+				for (const part of message.content) {
+					if (part.type === "tool")
+						time = Math.max(
+							time,
+							part.time.completed ?? part.time.ran ?? part.time.created,
+						);
+				}
+				return time;
+			}
+		}
 	}
 	inputs(): SessionInput[] {
 		const values = [...this.#inputs.values()];
@@ -151,6 +177,7 @@ class OpenSession implements Host {
 	}
 	input(message: SessionMessageUser): void {
 		if (!this.active()) return;
+		this.session.touch(message.time.created);
 		this.#inputs.set(message.id, {
 			id: message.id,
 			sessionId: this.info.id,
@@ -488,7 +515,7 @@ export default {
 					event.type === "session.revert.committed"
 				) {
 					state.info = await context.session.get({ sessionID: id });
-					state.session.update();
+					state.session.update(event.type !== "session.moved");
 				} else if (event.type === "session.inbox.delivered" && state.active()) {
 					const api = await client();
 					const message = await api.session.message.get(

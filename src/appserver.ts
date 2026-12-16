@@ -170,7 +170,12 @@ export class AppServer {
 		if (typeof message.id !== "number") return;
 		const pending = this.#pending.get(message.id);
 		if (!pending) return;
-		if (message.error) pending.reject(new Error(message.error.message));
+		if (message.error)
+			pending.reject(
+				Object.assign(new Error(message.error.message), {
+					code: message.error.code,
+				}),
+			);
 		else pending.resolve(message.result);
 	}
 
