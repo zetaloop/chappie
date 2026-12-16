@@ -59,11 +59,12 @@ function ToolRow(
 		const preview = row.content
 			.find((block) => block.type === "text")
 			?.text?.split("\n", 1)[0];
-		if (row.label) return [row.label, ...(preview ? [preview] : [])];
+		const prefix = row.depth ? "› ".repeat(row.depth) : "";
+		if (row.label) return [prefix + row.label, ...(preview ? [preview] : [])];
 		if (row.isError === undefined || (!row.title && name !== "remote_call"))
 			return [];
 		return [
-			`${row.isError ? "✗" : "✓"} ${row.title ?? summary}${row.summary ? `  ${row.summary}` : ""}`,
+			`${prefix}${row.isError ? "✗" : "✓"} ${row.title ?? summary}${row.summary ? `  ${row.summary}` : ""}`,
 			...(row.isError && preview ? [preview] : []),
 		];
 	});
@@ -109,8 +110,8 @@ function ToolRow(
 						: [],
 				);
 				return h(
-					Fragment,
-					{ key: i },
+					"div",
+					{ key: i, style: { marginInlineStart: `${row.depth ?? 0}em` } },
 					row.label && h("strong", null, row.label),
 					row.title &&
 						h("strong", null, `${row.isError ? "✗" : "✓"} ${row.title}`),

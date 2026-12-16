@@ -145,7 +145,9 @@ function tool<S extends z.ZodObject>(
 			session: Session,
 			args: unknown,
 			signal?: AbortSignal,
-			options?: ToolOptions,
+			options: ToolOptions = {
+				display: name === "remote_call" && session.executing,
+			},
 		) => {
 			const {
 				inputs = [],
@@ -158,7 +160,7 @@ function tool<S extends z.ZodObject>(
 			];
 			for (const blocks of groups)
 				result.content.push(...nativeContent(blocks));
-			const display = options?.display;
+			const display = options.display;
 			if (display && (view || groups.length)) {
 				const meta = {
 					...result.details,

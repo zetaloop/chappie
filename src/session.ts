@@ -98,6 +98,10 @@ export class Session {
 		return Boolean(this.#config.localTools);
 	}
 
+	get executing(): boolean {
+		return this.#active?.request.type === "call";
+	}
+
 	deliveries(): DeliveryRecord[] {
 		return this.#receivedDeliveries.splice(0);
 	}

@@ -562,10 +562,17 @@ class CodexSession implements Host {
 						`Codex returned no output for ${call.name} (${call.id})`,
 					);
 				const native = this.#results.get(call.id);
+				const content = responseContent(item.output);
+				// Codex can prepend a timing block to the MCP result shown to the model.
+				const offset =
+					native?.type === "mcpToolCall" && native.result
+						? content.length - native.result.content.length
+						: 0;
 				results.push({
 					toolCallId: call.id,
 					toolName: call.name,
-					content: responseContent(item.output),
+					content,
+					...(offset > 0 && { contentOffset: offset }),
 					isError: itemFailed(native),
 					...itemDetails(call.name, native),
 				});

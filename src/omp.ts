@@ -225,12 +225,13 @@ export default async function chappie(omp: ExtensionAPI): Promise<void> {
 					expanded,
 				);
 				const nodes = rows.flatMap((row) => {
+					const indent = "  ".repeat(row.depth ?? 0);
 					const title = row.title
 						? [
 								jsx("text", {
 									spans: [
 										{
-											t: row.isError ? "✗ " : "✓ ",
+											t: indent + (row.isError ? "✗ " : "✓ "),
 											s: row.isError ? "error" : "success",
 										},
 										{ t: row.title },
@@ -243,7 +244,9 @@ export default async function chappie(omp: ExtensionAPI): Promise<void> {
 							]
 						: [];
 					if (row.label)
-						title.push(jsx("text", { spans: [{ t: row.label, s: "accent" }] }));
+						title.push(
+							jsx("text", { spans: [{ t: indent + row.label, s: "accent" }] }),
+						);
 					for (const { path, hunks } of row.files ?? [])
 						title.push(jsx("diff", { path, hunks }));
 					const text = row.content
@@ -253,7 +256,7 @@ export default async function chappie(omp: ExtensionAPI): Promise<void> {
 						? [
 								...title,
 								jsx("ansi", {
-									text,
+									text: indent ? text.replace(/^/gm, indent) : text,
 									follow: !!row.shell || !!row.isError,
 									preview: expanded ? undefined : { lines: 5 },
 								}),

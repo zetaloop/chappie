@@ -28,6 +28,7 @@ export interface ToolResultMessage {
 	toolName: string;
 	origin?: ToolOrigin;
 	content: Content[];
+	contentOffset?: number;
 	isError: boolean;
 	details?: unknown;
 }

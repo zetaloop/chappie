@@ -165,8 +165,9 @@ export function renderResult(
 				invocation(name, context.args, theme, expanded, result.details),
 			);
 		for (const row of rows) {
+			const indent = (row.depth ?? 0) * 2;
 			if (row.label)
-				view.addChild(new Text(theme.fg("accent", row.label), 0, 0));
+				view.addChild(new Text(theme.fg("accent", row.label), indent, 0));
 			if (row.title) {
 				const icon = row.isError
 					? theme.fg("error", "✗")
@@ -174,11 +175,15 @@ export function renderResult(
 				const summary = row.summary
 					? theme.fg("muted", `  ${row.summary}`)
 					: "";
-				view.addChild(new TruncatedText(`${icon} ${row.title}${summary}`));
+				view.addChild(
+					new TruncatedText(
+						`${" ".repeat(indent)}${icon} ${row.title}${summary}`,
+					),
+				);
 			}
 			for (const file of row.files ?? []) {
-				view.addChild(new Text(theme.fg("accent", file.path), 0, 0));
-				view.addChild(new Text(renderDiff(fileDiff(file)), 0, 0));
+				view.addChild(new Text(theme.fg("accent", file.path), indent, 0));
+				view.addChild(new Text(renderDiff(fileDiff(file)), indent, 0));
 			}
 			const body = row.content
 				.flatMap((block) => (block.type === "text" ? [block.text] : []))
@@ -191,7 +196,7 @@ export function renderResult(
 						: "toolOutput",
 					body,
 				),
-				0,
+				indent,
 				0,
 			);
 			view.addChild(

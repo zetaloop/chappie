@@ -43,7 +43,7 @@ function callSummary(value: unknown, view?: CallPreview): string {
 		const first = subject.split("\n", 1)[0];
 		return line(call.name, first, first !== subject && "…");
 	}
-	if (typeof call.name === "string" && (input.sessionId || input.device)) {
+	if (typeof call.name === "string") {
 		const summary = toolSummary(call.name, input);
 		if (summary) return line(call.name, summary);
 	}
@@ -77,6 +77,7 @@ export function toolSummary(
 			if (!Array.isArray(calls) || !calls.length) return "";
 			if (calls.length === 1) {
 				const ranges = fields(details).calls as CallRange[] | undefined;
+				if (layout === "rows" && ranges?.[0]?.view?.nested) return "";
 				return callSummary(calls[0], ranges?.[0]?.view);
 			}
 			return layout === "rows"
@@ -131,6 +132,7 @@ export function toolHeading(
 }
 
 export interface ResultRow<T extends Block> {
+	depth?: number;
 	label?: string;
 	title?: string;
 	summary?: string;
@@ -147,6 +149,12 @@ function header(block: Block | undefined) {
 	} catch {
 		return;
 	}
+}
+
+// Each hop adds a reference immediately after each image. The inner ranges
+// address the blocks before that insertion.
+function unwrap<T extends Block>(blocks: readonly T[]) {
+	return blocks.filter((_block, i) => blocks[i - 1]?.type !== "image");
 }
 
 function updates<T extends Block>(
@@ -218,6 +226,7 @@ export function resultRows<T extends Block>(
 	details: unknown,
 	expanded: boolean,
 	formatSize: (bytes: number) => string = (bytes) => `${bytes} B`,
+	nested = false,
 ): ResultRow<T>[] {
 	const [head, ...rest] = content;
 	if (name === "transfer") {
@@ -238,23 +247,66 @@ export function resultRows<T extends Block>(
 			const ranges = fields(details).calls as CallRange[] | undefined;
 			const calls = fields(args).calls;
 			if (!Array.isArray(ranges) || !Array.isArray(calls)) return [{ content }];
-			const batch = calls.length > 1;
+			const batch = nested || calls.length > 1;
 			let end = 1;
 			for (const [index, range] of ranges.entries()) {
-				if (range.end <= end || range.end > content.length)
+				if (
+					!Number.isInteger(range?.end) ||
+					range.end <= end ||
+					range.end > content.length
+				)
 					return [{ content }];
 				const blocks = content.slice(end + 1, range.end);
+				end = range.end;
 				const row: ResultRow<T> = { isError: range.isError, content: blocks };
 				const { view } = range;
+				if (view?.nested) {
+					const inner = view.nested;
+					const call = fields(calls[index]);
+					const input = fields(call.arguments);
+					const offset = inner.offset ?? 0;
+					const body = unwrap(blocks.slice(offset));
+					// Resource links added by the enclosing call follow the inner result.
+					const length =
+						(inner.calls.at(-1)?.end ?? 1) +
+						(inner.updates ?? []).reduce((total, size) => total + size, 0);
+					if (
+						!Array.isArray(input.calls) ||
+						header(body[0])?.sessionId !== input.sessionId ||
+						length > body.length
+					) {
+						row.title = callSummary(call);
+						rows.push(row);
+						continue;
+					}
+					rows.push({
+						title: line(call.name),
+						summary: workspace(inner),
+						isError: range.isError,
+						content: expanded ? blocks.slice(0, offset) : [],
+					});
+					for (const child of resultRows(
+						"remote_call",
+						input,
+						body.slice(0, length),
+						inner,
+						expanded,
+						formatSize,
+						true,
+					)) {
+						child.depth = (child.depth ?? 0) + 1;
+						rows.push(child);
+					}
+					if (expanded && length < body.length)
+						rows.push({ content: body.slice(length), depth: 1 });
+					continue;
+				}
 				if (expanded || batch) row.title = callSummary(calls[index], view);
 				if (view?.summary) row.summary = view.summary;
 				if (view?.shell) row.shell = true;
 				if (expanded && view?.files) row.files = view.files;
 				if (!expanded) {
-					// Each image is followed by its full resource URI in the model's content.
-					row.content = blocks.filter(
-						(_block, i) => blocks[i - 1]?.type !== "image",
-					);
+					row.content = unwrap(blocks);
 					const first = row.content[0];
 					if (view?.shell && first?.type === "text" && first.text) {
 						const { start, end } = view.shell;
@@ -271,7 +323,6 @@ export function resultRows<T extends Block>(
 					}
 				}
 				rows.push(row);
-				end = range.end;
 			}
 			if (typeof data.cancelled === "string")
 				rows.push({ title: data.cancelled, isError: true, content: [] });

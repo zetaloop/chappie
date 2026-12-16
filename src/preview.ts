@@ -25,6 +25,13 @@ export interface CallPreview {
 	summary?: string;
 	shell?: { start: number; end: number };
 	files?: FilePatch[];
+	nested?: {
+		device: string;
+		name?: string;
+		calls: CallRange[];
+		updates?: number[];
+		offset?: number;
+	};
 }
 
 export interface FilePatch {
@@ -89,10 +96,25 @@ export function callPreview(
 	result: ToolResultMessage,
 	cwd: string,
 ): CallPreview | undefined {
+	const args = call.arguments;
+	if (Array.isArray(args.calls) && typeof args.sessionId === "string") {
+		const batch = result.details as CallPreview["nested"];
+		if (typeof batch?.device === "string" && Array.isArray(batch.calls)) {
+			const { device, name, calls, updates } = batch;
+			return {
+				nested: {
+					device,
+					calls,
+					...(name && { name }),
+					...(Array.isArray(updates) && { updates }),
+					...(result.contentOffset && { offset: result.contentOffset }),
+				},
+			};
+		}
+	}
 	const origin = result.origin ?? toolOrigin(result.details);
 	if (!origin) return;
 	const { nativeName, category, source } = origin;
-	const args = call.arguments;
 	const data = nativeDetails(result);
 	const view: CallPreview = {};
 	const subject = callSubject(nativeName, args, cwd);
