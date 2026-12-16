@@ -261,10 +261,12 @@ export default async function chappie(omp: ExtensionAPI): Promise<void> {
 				}
 				return nodes;
 			},
-			async execute(_id, args, signal, update) {
-				const result = await tool.execute(session, args, signal, (result) =>
-					update?.({ ...result, details: result.details }),
-				);
+			async execute(_id, args, signal, update, ctx) {
+				const result = await tool.execute(session, args, signal, {
+					// OMP exposes result details to scripts running under eval.
+					display: Boolean(ctx.toolContext?.toolCall),
+					update: (result) => update?.({ ...result, details: result.details }),
+				});
 				return { ...result, details: result.details };
 			},
 		});

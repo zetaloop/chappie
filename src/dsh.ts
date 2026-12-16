@@ -386,6 +386,8 @@ export async function apply(ctx: Context) {
 	});
 	ctx.inject(["tools"], (ctx) => {
 		const failures = new WeakSet<object>();
+		// DSH passes the same arguments object to execute and presentationMeta.
+		const views = new WeakMap<object, object>();
 		ctx.on("tools/execute", async (exec, next) => {
 			const result = await next();
 			if (result.isError || !failures.delete(exec)) return result;
@@ -414,8 +416,13 @@ export async function apply(ctx: Context) {
 					},
 					render: (_args, value: unknown) =>
 						(value as { content: ContentBlock[] }).content,
-					presentationMeta: (_args, value) =>
-						(value as Record<string, typeof value>).details ?? null,
+					presentationMeta(args, value) {
+						const meta = views.get(args as object);
+						views.delete(args as object);
+						return (meta ??
+							(value as Record<string, unknown>).details ??
+							null) as typeof value;
+					},
 				},
 				async execute(args, exec) {
 					const { agent, signal } = exec;
@@ -426,6 +433,7 @@ export async function apply(ctx: Context) {
 						session,
 						args,
 						signal,
+						{ display: (meta) => views.set(args as object, meta) },
 					);
 					if (isError) failures.add(exec);
 					return {

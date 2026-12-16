@@ -1,10 +1,9 @@
 import * as z from "zod";
-import type { CallResult, ChatResult } from "./broker.ts";
 import type { Config } from "./config.ts";
 import { deliveryContent } from "./delivery.ts";
 import { transferDescription, transferInput } from "./files.ts";
 import type { Content } from "./host.ts";
-import type { SessionInput } from "./ipc.ts";
+import type { CallResult, ChatResult, SessionInput } from "./ipc.ts";
 import { launchDescription, launchInput } from "./launch.ts";
 import { type CallRange, callPreview } from "./preview.ts";
 import { resourceDescriptors } from "./resources.ts";
@@ -22,6 +21,11 @@ export interface NativeResult {
 	content: Content[];
 	details?: unknown;
 	isError?: boolean;
+}
+
+interface ToolOptions {
+	display?: boolean | ((metadata: object) => void);
+	update?: (result: NativeResult) => void;
 }
 
 const definitions = [
@@ -62,38 +66,44 @@ const definitions = [
 			sessionId: z.string().min(1),
 			calls: callsInput,
 		}),
-		async (session, { sessionId, calls }, signal) =>
-			remoteResult(await session.call(sessionId, calls, signal), calls),
+		async (session, { sessionId, calls }, signal, options) =>
+			remoteResult(
+				await session.call(sessionId, calls, signal),
+				options,
+				calls,
+			),
 	),
 	tool(
 		"remote_chat",
 		"Share progress in the remote session, or use `replyTo` to answer a model request.",
 		chatInput.extend({ sessionId: z.string().min(1) }),
-		async (session, { sessionId, text, replyTo }, signal) =>
+		async (session, { sessionId, text, replyTo }, signal, options) =>
 			remoteResult(
 				await session.message(
 					sessionId,
 					{ type: "chat", text, ...(replyTo ? { replyTo } : {}) },
 					signal,
 				),
+				options,
 			),
 	),
 	tool(
 		"remote_exit",
 		"Send your final reply and end the remote turn.",
 		exitInput.extend({ sessionId: z.string().min(1) }),
-		async (session, { sessionId, text }, signal) =>
+		async (session, { sessionId, text }, signal, options) =>
 			remoteResult(
 				await session.message(sessionId, { type: "exit", text }, signal),
+				options,
 			),
 	),
 	tool(
 		"transfer",
 		transferDescription,
 		transferInput,
-		(session, args, signal, update) =>
+		(session, args, signal, options) =>
 			session.transfer(args, signal, (details) =>
-				update?.({ content: [], details }),
+				options?.update?.({ content: [], details }),
 			),
 	),
 ];
@@ -124,7 +134,7 @@ function tool<S extends z.ZodObject>(
 		session: Session,
 		args: z.output<S>,
 		signal?: AbortSignal,
-		update?: (result: NativeResult) => void,
+		options?: ToolOptions,
 	) => Promise<NativeResult>,
 ) {
 	return {
@@ -135,13 +145,13 @@ function tool<S extends z.ZodObject>(
 			session: Session,
 			args: unknown,
 			signal?: AbortSignal,
-			update?: (result: NativeResult) => void,
+			options?: ToolOptions,
 		) => {
 			const result = await execute(
 				session,
 				parameters.parse(args),
 				signal,
-				update,
+				options,
 			);
 			return {
 				...result,
@@ -165,28 +175,40 @@ function textResult(value: unknown, inputs: SessionInput[] = []): NativeResult {
 
 function remoteResult(
 	result: ChatResult | CallResult,
+	{ display }: ToolOptions = {},
 	calls?: ToolInput[],
 ): NativeResult {
+	const { device, name, cwd } = result.session;
 	const ranges: CallRange[] = [];
 	const output = toolResult(result, "remote_chat", (child, end) => {
-		const call = calls?.[ranges.length];
-		const view = call && callPreview(call, child, result.cwd);
+		const call = display && calls?.[ranges.length];
+		const view = call && callPreview(call, child, cwd);
 		ranges.push({ end, isError: child.isError, ...(view && { view }) });
 	});
-	return {
+	const details =
+		"toolResults" in result
+			? {
+					calls: ranges,
+					resources: result.toolResults.flatMap((child) =>
+						resourceDescriptors(child.details),
+					),
+				}
+			: undefined;
+	const response: NativeResult = {
 		content: nativeContent(output.content),
 		...(output.isError ? { isError: true } : {}),
-		...("toolResults" in result
-			? {
-					details: {
-						calls: ranges,
-						resources: result.toolResults.flatMap((result) =>
-							resourceDescriptors(result.details),
-						),
-					},
-				}
-			: {}),
 	};
+	const meta = { ...details, device, ...(name && { name }) };
+	if (display === true) response.details = meta;
+	else if (typeof display === "function") {
+		display(meta);
+		if (details)
+			response.details = {
+				...details,
+				calls: ranges.map(({ end, isError }) => ({ end, isError })),
+			};
+	} else if (details) response.details = details;
+	return response;
 }
 
 function nativeContent(

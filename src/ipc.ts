@@ -55,19 +55,24 @@ export type SessionInput = {
 	sessionId: string;
 } & ({ message: UserMessage } | { request: ModelRequest });
 
+export interface ChatResult {
+	session: SessionDescription;
+	inputs: SessionInput[];
+	cancelled?: string;
+}
+
+export interface CallResult extends ChatResult {
+	toolResults: ToolResultMessage[];
+}
+
 export type SessionResult = (
 	| {
 			inspection: SessionInspection;
 			inputs: SessionInput[];
 			globalAgents?: { path: string };
 	  }
-	| { cwd: string; inputs: SessionInput[] }
-	| {
-			cwd: string;
-			cancelled?: string;
-			inputs: SessionInput[];
-			toolResults: ToolResultMessage[];
-	  }
+	| ChatResult
+	| CallResult
 	| { inputs: SessionInput[] }
 	| { sessions: SessionDescription[]; devices: DeviceDescription[] }
 	| { session: SessionDescription }

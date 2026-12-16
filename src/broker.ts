@@ -5,9 +5,11 @@ import { type Activity, type Source, sourceLabel } from "./activity.ts";
 import type { DeviceDescription } from "./client.ts";
 import { readConfig } from "./config.ts";
 import type { DeliveryRecord } from "./delivery.ts";
-import type { ToolCall, ToolResultMessage } from "./host.ts";
+import type { ToolCall } from "./host.ts";
 import {
 	type BrokerMessage,
+	type CallResult,
+	type ChatResult,
 	type ClientRequest,
 	IpcServer,
 	type JsonLinePeer,
@@ -62,17 +64,6 @@ export interface InitializedSession extends Omit<SessionInspection, "tools"> {
 
 export interface InspectedSession extends SessionInspection {
 	inputs: SessionInput[];
-}
-
-export interface ChatResult {
-	cancelled?: string;
-	sessionId: string;
-	cwd: string;
-	inputs: SessionInput[];
-}
-
-export interface CallResult extends ChatResult {
-	toolResults: ToolResultMessage[];
 }
 
 export class Broker {
@@ -258,15 +249,9 @@ export class Broker {
 			}),
 			signal,
 		);
-		if ("cwd" in result && "inputs" in result) {
-			const inputs = result.inputs;
-			await this.#ackInputs(target, inputs, signal);
-			return {
-				sessionId: target,
-				cwd: result.cwd,
-				inputs,
-				...("cancelled" in result ? { cancelled: result.cancelled } : {}),
-			};
+		if ("session" in result && "inputs" in result) {
+			await this.#ackInputs(target, result.inputs, signal);
+			return result;
 		}
 		throw new Error("Session returned no assistant message");
 	}
@@ -340,13 +325,7 @@ export class Broker {
 		);
 		if ("toolResults" in result) {
 			await this.#ackInputs(target, result.inputs, signal);
-			return {
-				sessionId: target,
-				cwd: result.cwd,
-				toolResults: result.toolResults,
-				inputs: result.inputs,
-				...("cancelled" in result ? { cancelled: result.cancelled } : {}),
-			};
+			return result;
 		}
 		throw new Error("Session returned no tool results");
 	}

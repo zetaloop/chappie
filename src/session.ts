@@ -187,7 +187,7 @@ export class Session {
 		);
 		if (!("toolResults" in result))
 			throw new Error("Session returned no tool results");
-		return { sessionId, ...result };
+		return result;
 	}
 
 	async message(
@@ -204,9 +204,9 @@ export class Session {
 			},
 			signal,
 		);
-		if (!("cwd" in result && "inputs" in result))
+		if (!("session" in result && "inputs" in result))
 			throw new Error("Session returned no assistant message");
-		return { sessionId, ...result };
+		return result;
 	}
 
 	async #catalog(signal: AbortSignal): Promise<ToolInfo[]> {
@@ -759,7 +759,7 @@ export class Session {
 					await this.#connection?.send({
 						type: "result",
 						id: message.id,
-						cwd: this.#describe().cwd,
+						session: this.#describe(),
 						inputs: this.#inputs(),
 					});
 					break;
@@ -778,7 +778,7 @@ export class Session {
 		await this.#connection?.send({
 			type: "result",
 			id: request.id,
-			cwd: this.#describe().cwd,
+			session: this.#describe(),
 			cancelled:
 				request.type === "call"
 					? "The requested tools were not executed. A model request is awaiting a reply."
@@ -879,7 +879,7 @@ export class Session {
 				await this.#connection?.send({
 					type: "result",
 					id: request.id,
-					cwd: this.#describe().cwd,
+					session: this.#describe(),
 					inputs: this.#inputs(),
 				});
 				continue;
@@ -996,7 +996,7 @@ export class Session {
 			await this.#connection?.send({
 				type: "result",
 				id: active.request.id,
-				cwd: active.session.cwd,
+				session: active.session,
 				inputs,
 				...(active.request.type === "call"
 					? { toolResults: active.toolResults }

@@ -1,8 +1,7 @@
 import * as z from "zod";
-import type { CallResult, ChatResult } from "./broker.ts";
 import { toolResultContent } from "./delivery.ts";
 import type { ToolResultMessage } from "./host.ts";
-import type { SessionInput } from "./ipc.ts";
+import type { CallResult, ChatResult, SessionInput } from "./ipc.ts";
 import { contentWithImageReferences } from "./resources.ts";
 
 // JSON Schema's empty schema already admits every JSON value.
@@ -68,7 +67,11 @@ export function toolResult(
 	replyTool: "chat" | "remote_chat" = "chat",
 	onResult?: (child: ToolResultMessage, end: number) => void,
 ) {
-	const { sessionId, cwd, inputs, cancelled } = result;
+	const {
+		session: { id: sessionId, cwd },
+		inputs,
+		cancelled,
+	} = result;
 	const toolResults = "toolResults" in result ? result.toolResults : [];
 	const content: ReturnType<typeof toolResultContent> = [
 		{

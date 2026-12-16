@@ -210,9 +210,10 @@ export default async function chappie(pi: ExtensionAPI): Promise<void> {
 				z.toJSONSchema(tool.parameters),
 			),
 			async execute(_id, args, signal, update) {
-				const result = await tool.execute(session, args, signal, (result) =>
-					update?.({ ...result, details: result.details }),
-				);
+				const result = await tool.execute(session, args, signal, {
+					display: true,
+					update: (result) => update?.({ ...result, details: result.details }),
+				});
 				return { ...result, details: result.details };
 			},
 		});
