@@ -489,9 +489,7 @@ class CodexSession implements Host {
 					toolName: call.name,
 					content: responseContent(item.output),
 					isError: itemFailed(native),
-					...(native?.result?._meta?.details
-						? { details: native.result._meta.details }
-						: {}),
+					...itemDetails(call.name, native),
 				});
 			}
 			this.session.complete(previous.message, results);
@@ -556,9 +554,7 @@ class CodexSession implements Host {
 									],
 							isError:
 								!item || item.status === "inProgress" || itemFailed(item),
-							...(item?.result?._meta?.details
-								? { details: item.result._meta.details }
-								: {}),
+							...itemDetails(call.name, item),
 						};
 					}),
 			);
@@ -578,6 +574,20 @@ class CodexSession implements Host {
 			turn.error ? new Error(turn.error.message) : undefined,
 		);
 	}
+}
+
+function itemDetails(nativeName: string, item: Item | undefined) {
+	if (item?.type === "commandExecution")
+		return {
+			origin: { source: "codex", nativeName, category: "shell" },
+			details: { exitCode: item.exitCode },
+		};
+	if (item?.type === "fileChange")
+		return {
+			origin: { source: "codex", nativeName, category: "edit" },
+			details: { changes: item.changes },
+		};
+	return { details: item?.result?._meta?.details };
 }
 
 function itemFailed(item: Item | undefined): boolean {

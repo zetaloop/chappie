@@ -89,7 +89,7 @@ export function callPreview(
 	result: ToolResultMessage,
 	cwd: string,
 ): CallPreview | undefined {
-	const origin = toolOrigin(result.details);
+	const origin = result.origin ?? toolOrigin(result.details);
 	if (!origin) return;
 	const { nativeName, category, source } = origin;
 	const args = call.arguments;

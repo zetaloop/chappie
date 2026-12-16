@@ -1,3 +1,4 @@
+import type { ToolOrigin } from "@zetaloop/born-native/display";
 import type { Activity } from "./activity.ts";
 import type { ConnectionLabel } from "./connection.ts";
 import type { FileMutation } from "./files.ts";
@@ -25,6 +26,7 @@ export interface ToolCall extends ToolInput {
 export interface ToolResultMessage {
 	toolCallId: string;
 	toolName: string;
+	origin?: ToolOrigin;
 	content: Content[];
 	isError: boolean;
 	details?: unknown;
