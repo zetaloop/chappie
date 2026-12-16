@@ -177,7 +177,8 @@ export default async function chappie(omp: ExtensionAPI): Promise<void> {
 			label: tool.name,
 			description: tool.description,
 			parameters: z.toJSONSchema(tool.parameters),
-			renderCall(args, { expanded }) {
+			renderCall(args, { expanded, isPartial }) {
+				if (tool.name === "remote_call" && !expanded && !isPartial) return;
 				const message = outgoingMessage(tool.name, args, expanded);
 				const summary = message?.label ?? toolSummary(tool.name, args, "rows");
 				const title = jsx("text", {
@@ -203,14 +204,15 @@ export default async function chappie(omp: ExtensionAPI): Promise<void> {
 						]
 					: title;
 			},
-			renderResult(result, { expanded }, _theme, args) {
-				return resultRows(
+			renderResult(result, { expanded, isPartial }, _theme, args) {
+				const rows = resultRows(
 					tool.name,
 					args,
 					result.content,
 					result.details,
 					expanded,
-				).flatMap((row) => {
+				);
+				const nodes = rows.flatMap((row) => {
 					const title = row.title
 						? [
 								jsx("text", {
@@ -236,11 +238,26 @@ export default async function chappie(omp: ExtensionAPI): Promise<void> {
 								...title,
 								jsx("ansi", {
 									text,
+									follow: !!row.shell || !!row.isError,
 									preview: expanded ? undefined : { lines: 5 },
 								}),
 							]
 						: title;
 				});
+				if (tool.name === "remote_call" && !expanded && !isPartial) {
+					const action = toolSummary(tool.name, args, "rows", result.details);
+					const note = !rows[0]?.title && rows[0]?.summary;
+					nodes.unshift(
+						jsx("text", {
+							spans: [
+								{ t: tool.name, s: "toolTitle strong" },
+								{ t: ` ${action}`, s: "accent" },
+								...(note ? [{ t: `  ${note}`, s: "muted" }] : []),
+							],
+						}),
+					);
+				}
+				return nodes;
 			},
 			async execute(_id, args, signal, update) {
 				const result = await tool.execute(session, args, signal, (result) =>

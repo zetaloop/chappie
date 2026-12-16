@@ -42,12 +42,19 @@ function ToolRow(
 		props.phase === "result"
 			? resultRows(name, args, props.block.content, props.block.meta, expanded)
 			: [];
-	const summary = toolSummary(name, args);
+	const summary = toolSummary(
+		name,
+		args,
+		"inline",
+		props.phase === "result" ? props.block.meta : undefined,
+	);
 	const message = outgoingMessage(name, args, expanded);
 	const first = rows[0]?.content[0];
 	const captions = rows.flatMap((row) => {
 		if (name !== "remote_call" || row.isError === undefined) return [];
-		return [`${row.isError ? "✗" : "✓"} ${row.title ?? summary}`];
+		return [
+			`${row.isError ? "✗" : "✓"} ${row.title ?? summary}${row.summary ? `  ${row.summary}` : ""}`,
+		];
 	});
 	const labels = { copyLabel: props.t("copy"), copiedLabel: props.t("copied") };
 	const code = (code: string, lang?: string) =>
@@ -96,6 +103,7 @@ function ToolRow(
 					{ key: i },
 					row.title &&
 						h("strong", null, `${row.isError ? "✗" : "✓"} ${row.title}`),
+					row.summary && h("span", null, `  ${row.summary}`),
 					text && code(text),
 					images.length
 						? props.renderFactorySlot("conversation.images.content", {

@@ -19,17 +19,17 @@ import type { NativeTool } from "./local.ts";
 import { outgoingMessage, resultRows, toolSummary } from "./presentation.ts";
 import { transferTitle } from "./transfer.ts";
 
-function preview(body: Component, theme: Theme): Component {
+function preview(body: Component, theme: Theme, tail = false): Component {
 	return {
 		render(width) {
 			const lines = body.render(width);
 			if (lines.length <= 5) return [...lines];
 			const more = lines.length - 5;
 			const hint = `… (${more} more ${more === 1 ? "line" : "lines"})`;
-			return [
-				...lines.slice(0, 5),
-				theme.fg("muted", truncateToWidth(hint, width)),
-			];
+			const notice = theme.fg("muted", truncateToWidth(hint, width));
+			return tail
+				? [notice, ...lines.slice(-5)]
+				: [...lines.slice(0, 5), notice];
 		},
 		invalidate: () => body.invalidate(),
 	};
@@ -49,6 +49,8 @@ export function renderCall(
 			return header;
 		}
 		const title = theme.fg("toolTitle", theme.bold(name));
+		if (name === "remote_call" && !context.expanded && !context.isPartial)
+			return new Container();
 		const message = outgoingMessage(name, args, context.expanded);
 		if (message) {
 			const view = new Container();
@@ -128,14 +130,26 @@ export function renderResult(
 			);
 			context.state.header?.setText(theme.fg("toolTitle", theme.bold(title)));
 		}
-		for (const row of resultRows(
+		const rows = resultRows(
 			name,
 			context.args,
 			result.content,
 			result.details,
 			expanded,
 			(bytes) => theme.fg("dim", formatSize(bytes)),
-		)) {
+		);
+		if (name === "remote_call" && !expanded && !context.isPartial) {
+			const action = toolSummary(name, context.args, "rows", result.details);
+			const note = !rows[0]?.title && rows[0]?.summary;
+			view.addChild(
+				new TruncatedText(
+					theme.fg("toolTitle", theme.bold(name)) +
+						theme.fg("accent", ` ${action}`) +
+						(note ? theme.fg("muted", `  ${note}`) : ""),
+				),
+			);
+		}
+		for (const row of rows) {
 			if (row.title) {
 				const icon = row.isError
 					? theme.fg("error", "✗")
@@ -157,7 +171,9 @@ export function renderResult(
 				0,
 				0,
 			);
-			view.addChild(expanded ? text : preview(text, theme));
+			view.addChild(
+				expanded ? text : preview(text, theme, row.shell || row.isError),
+			);
 		}
 		return view;
 	};

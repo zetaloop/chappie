@@ -1,5 +1,5 @@
 import type { TransferDetails } from "./files.ts";
-import type { CallRange } from "./tools.ts";
+import type { CallPreview, CallRange } from "./preview.ts";
 import { displayPath, transferRows } from "./transfer.ts";
 
 function fields(value: unknown): Record<string, unknown> {
@@ -27,9 +27,14 @@ function line(...parts: unknown[]): string {
 		.trim();
 }
 
-function callSummary(value: unknown): string {
+function callSummary(value: unknown, view?: CallPreview): string {
 	const call = fields(value);
 	const input = fields(call.arguments);
+	const subject = view?.argument ? input[view.argument] : view?.subject;
+	if (typeof subject === "string") {
+		const first = subject.split("\n", 1)[0];
+		return line(call.name, first, first !== subject && "…");
+	}
 	if (typeof call.name === "string" && (input.sessionId || input.device)) {
 		const summary = toolSummary(call.name, input);
 		if (summary) return line(call.name, summary);
@@ -51,6 +56,7 @@ export function toolSummary(
 	name: string,
 	value: unknown,
 	layout: "inline" | "rows" = "inline",
+	details?: unknown,
 ): string {
 	const args = fields(value);
 	switch (name) {
@@ -61,7 +67,10 @@ export function toolSummary(
 		case "remote_call": {
 			const calls = args.calls;
 			if (!Array.isArray(calls) || !calls.length) return "";
-			if (calls.length === 1) return callSummary(calls[0]);
+			if (calls.length === 1) {
+				const ranges = fields(details).calls as CallRange[] | undefined;
+				return callSummary(calls[0], ranges?.[0]?.view);
+			}
 			return layout === "rows"
 				? `${calls.length} calls`
 				: list(calls.map((call) => fields(call).name));
@@ -100,6 +109,7 @@ export function outgoingMessage(
 export interface ResultRow<T extends Block> {
 	title?: string;
 	summary?: string;
+	shell?: boolean;
 	isError?: boolean;
 	content: readonly (T | { type: "text"; text: string })[];
 }
@@ -175,16 +185,27 @@ export function resultRows<T extends Block>(
 					return [{ content }];
 				const blocks = content.slice(end + 1, range.end);
 				const row: ResultRow<T> = { isError: range.isError, content: blocks };
-				if (expanded || batch) row.title = callSummary(calls[index]);
+				const { view } = range;
+				if (expanded || batch) row.title = callSummary(calls[index], view);
+				if (view?.summary) row.summary = view.summary;
+				if (view?.shell) row.shell = true;
 				if (!expanded) {
 					// Each image is followed by its full resource URI in the model's content.
 					row.content = blocks.filter(
 						(_block, i) => blocks[i - 1]?.type !== "image",
 					);
-					if (batch && !range.isError) {
+					const first = row.content[0];
+					if (view?.shell && first?.type === "text" && first.text) {
+						const { start, end } = view.shell;
+						row.content = [
+							{ type: "text", text: first.text.slice(start, end).trimEnd() },
+							...row.content.slice(1),
+						];
+					} else if (!range.isError && (batch || view?.summary)) {
 						const text =
 							row.content.length === 1 && row.content[0]?.text?.trim();
-						if (text && !text.includes("\n")) row.summary = line(text);
+						if (!row.summary && text && !text.includes("\n"))
+							row.summary = line(text);
 						row.content = row.content.filter((block) => block.type !== "text");
 					}
 				}

@@ -1,6 +1,7 @@
 import * as z from "zod";
 import type { CallResult, ChatResult } from "./broker.ts";
 import { toolResultContent } from "./delivery.ts";
+import type { ToolResultMessage } from "./host.ts";
 import type { SessionInput } from "./ipc.ts";
 import { contentWithImageReferences } from "./resources.ts";
 
@@ -62,15 +63,10 @@ export function parseCalls(input: z.infer<typeof callInput>): ToolInput[] {
 	);
 }
 
-export interface CallRange {
-	end: number;
-	isError: boolean;
-}
-
 export function toolResult(
 	result: ChatResult | CallResult,
 	replyTool: "chat" | "remote_chat" = "chat",
-	ranges?: CallRange[],
+	onResult?: (child: ToolResultMessage, end: number) => void,
 ) {
 	const { sessionId, cwd, inputs, cancelled } = result;
 	const toolResults = "toolResults" in result ? result.toolResults : [];
@@ -87,7 +83,7 @@ export function toolResult(
 	for (const child of toolResults) {
 		for (const block of toolResultContent(child, sessionId))
 			content.push(block);
-		ranges?.push({ end: content.length, isError: child.isError });
+		onResult?.(child, content.length);
 	}
 	return {
 		content: [...content, ...inputContent(inputs, replyTool)],

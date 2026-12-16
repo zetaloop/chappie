@@ -6,14 +6,15 @@ import { transferDescription, transferInput } from "./files.ts";
 import type { Content } from "./host.ts";
 import type { SessionInput } from "./ipc.ts";
 import { launchDescription, launchInput } from "./launch.ts";
+import { type CallRange, callPreview } from "./preview.ts";
 import { resourceDescriptors } from "./resources.ts";
 import type { Session } from "./session.ts";
 import {
-	type CallRange,
 	callsInput,
 	chatInput,
 	exitInput,
 	inputContent,
+	type ToolInput,
 	toolResult,
 } from "./tools.ts";
 
@@ -62,7 +63,7 @@ const definitions = [
 			calls: callsInput,
 		}),
 		async (session, { sessionId, calls }, signal) =>
-			remoteResult(await session.call(sessionId, calls, signal)),
+			remoteResult(await session.call(sessionId, calls, signal), calls),
 	),
 	tool(
 		"remote_chat",
@@ -162,9 +163,16 @@ function textResult(value: unknown, inputs: SessionInput[] = []): NativeResult {
 	};
 }
 
-function remoteResult(result: ChatResult | CallResult): NativeResult {
+function remoteResult(
+	result: ChatResult | CallResult,
+	calls?: ToolInput[],
+): NativeResult {
 	const ranges: CallRange[] = [];
-	const output = toolResult(result, "remote_chat", ranges);
+	const output = toolResult(result, "remote_chat", (child, end) => {
+		const call = calls?.[ranges.length];
+		const view = call && callPreview(call, child, result.cwd);
+		ranges.push({ end, isError: child.isError, ...(view && { view }) });
+	});
 	return {
 		content: nativeContent(output.content),
 		...(output.isError ? { isError: true } : {}),
