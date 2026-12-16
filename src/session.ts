@@ -80,6 +80,7 @@ export class Session {
 	#sessionId: string | undefined;
 	#flushing = Promise.resolve();
 	#provider: boolean | undefined;
+	#lastActiveAt: number | Promise<number | undefined> | undefined;
 	#launchId = process.env.CHAPPIE_LAUNCH_ID;
 
 	constructor(host: Host | ReturnType<Host["describe"]>, config: Config = {}) {
@@ -475,9 +476,21 @@ export class Session {
 		this.#rejectReady(error);
 	}
 
-	update(): void {
+	touch(time = Date.now()): void {
+		if (
+			!this.#host?.active() ||
+			(typeof this.#lastActiveAt === "number" && time <= this.#lastActiveAt)
+		)
+			return;
+		this.#lastActiveAt = time;
+		void this.#sync().catch(() => {});
+	}
+
+	update(branchChanged = false): void {
 		const active = this.#host?.active() ?? false;
 		const id = this.id;
+		const restore =
+			branchChanged || this.#sessionId !== id || this.#provider !== active;
 		if (this.#sessionId !== id) {
 			if (this.#connection) this.close();
 			else this.resetInputs();
@@ -493,6 +506,19 @@ export class Session {
 			this.resetInputs();
 		}
 		this.#provider = active;
+		if (restore) {
+			const time = active ? this.#host?.lastActiveAt?.() : undefined;
+			this.#lastActiveAt = time;
+			if (time instanceof Promise) {
+				void time
+					.then((value) => {
+						if (this.#lastActiveAt !== time) return;
+						this.#lastActiveAt = value;
+						if (value !== undefined) return this.#sync();
+					})
+					.catch((error: unknown) => console.error(error));
+			}
+		}
 
 		if (!this.#connection) {
 			this.#connection = new Client(this.#config, {
@@ -558,7 +584,14 @@ export class Session {
 		const completion = Promise.withResolvers<void>();
 		this.#syncs.set(id, completion);
 		try {
-			await connection.send({ type: "sync", id, session: this.#description() });
+			await connection.send({
+				type: "sync",
+				id,
+				session: this.#description(),
+				...(typeof this.#lastActiveAt === "number" && {
+					lastActiveAt: this.#lastActiveAt,
+				}),
+			});
 			await completion.promise;
 			if (this.#launchId) {
 				await connection.send({
@@ -875,6 +908,7 @@ export class Session {
 			if (!request) return;
 			if (request.type === "chat") {
 				output.text(request.text, "commentary");
+				this.touch();
 				this.#waitForRemote();
 				await this.#connection?.send({
 					type: "result",
@@ -894,6 +928,7 @@ export class Session {
 				cancelled: undefined,
 				toolResults: [],
 			};
+			this.#lastActiveAt = Date.now();
 			void this.#sync().catch(() => {});
 			if (request.type === "exit") {
 				output.text(request.text, "final_answer");
@@ -951,6 +986,7 @@ export class Session {
 		)
 			return;
 		const sessionId = active.session.id;
+		if (toolResults.length) this.#lastActiveAt = Date.now();
 		for (const result of toolResults)
 			this.#publish(this.#resources.rememberImages(sessionId, result.content));
 		if (failure !== undefined) active.error = failure;

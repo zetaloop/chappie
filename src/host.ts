@@ -76,6 +76,7 @@ export interface Output {
 
 export interface Host {
 	describe(): Omit<SessionDescription, "activity">;
+	lastActiveAt?(): number | undefined | Promise<number | undefined>;
 	active(): boolean;
 	isIdle(): boolean;
 	environment(signal: AbortSignal): Promise<Environment>;

@@ -22,7 +22,7 @@ import {
 import { Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import * as z from "zod";
-import type { Activity } from "./activity.ts";
+import { type Activity, branchActivity, hasContent } from "./activity.ts";
 import { readConfig } from "./config.ts";
 import { historyText } from "./history.ts";
 import type { Host, Output } from "./host.ts";
@@ -63,6 +63,7 @@ export default async function chappie(pi: ExtensionAPI): Promise<void> {
 			};
 		},
 		active: () => model?.provider === "chappie",
+		lastActiveAt: () => branchActivity(current().sessionManager),
 		isIdle: () => current().isIdle(),
 		async environment() {
 			const path = resolve(getAgentDir(), "AGENTS.md");
@@ -173,7 +174,11 @@ export default async function chappie(pi: ExtensionAPI): Promise<void> {
 		if (host.active()) {
 			session.resetInputs();
 			inputCursor = event.newLeafId;
+			session.update(true);
 		}
+	});
+	pi.on("message_start", ({ message }) => {
+		if (message.role === "user" && hasContent(message.content)) session.touch();
 	});
 	pi.on("session_before_compact", (event) => {
 		requests.set(event.signal, "compaction");

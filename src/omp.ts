@@ -14,6 +14,7 @@ import type { SessionManager } from "@oh-my-pi/pi-coding-agent/session/session-m
 import { jsx } from "@oh-my-pi/pi-tui";
 import { getAgentDir } from "@oh-my-pi/pi-utils";
 import * as z from "zod";
+import { branchActivity, hasContent } from "./activity.ts";
 import { getDirectory, readConfig } from "./config.ts";
 import { historyText } from "./history.ts";
 import type { Host } from "./host.ts";
@@ -76,6 +77,7 @@ export default async function chappie(omp: ExtensionAPI): Promise<void> {
 			};
 		},
 		active: () => context?.model?.provider === "chappie",
+		lastActiveAt: () => branchActivity(current().sessionManager),
 		isIdle: () => current().isIdle(),
 		async environment() {
 			const path = resolve(getAgentDir(), "AGENTS.md");
@@ -152,7 +154,7 @@ export default async function chappie(omp: ExtensionAPI): Promise<void> {
 	};
 	const session = new Session(host, config);
 	const tools = localTools(config);
-	function update(ctx: ExtensionContext): void {
+	function update(ctx: ExtensionContext, branchChanged = false): void {
 		context = ctx;
 		if (manager !== ctx.sessionManager) {
 			unsubscribe?.();
@@ -173,18 +175,24 @@ export default async function chappie(omp: ExtensionAPI): Promise<void> {
 					store.appendModelChange = append;
 			};
 		}
-		session.update();
+		session.update(branchChanged);
 	}
 	omp.on("session_start", (_event, ctx) => update(ctx));
 	omp.on("session_switch", (_event, ctx) => update(ctx));
 	omp.on("session_branch", (_event, ctx) => update(ctx));
 	omp.on("session_tree", (_event, ctx) => {
-		update(ctx);
+		update(ctx, true);
 		session.resetInputs();
 	});
 	omp.on("context", () => (host.active() ? { messages: [] } : undefined));
-	omp.on("message_start", (_event, ctx) => {
+	omp.on("message_start", ({ message }, ctx) => {
 		context = ctx;
+		if (
+			message.role === "user" &&
+			message.attribution !== "agent" &&
+			hasContent(message.content)
+		)
+			session.touch();
 	});
 	omp.on("turn_end", (event, ctx) => {
 		context = ctx;

@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { addAbortListener } from "node:events";
 import { mkdir } from "node:fs/promises";
-import { type Activity, type Source, sourceLabel } from "./activity.ts";
+import {
+	type Activity,
+	lastActive,
+	type Source,
+	sourceLabel,
+} from "./activity.ts";
 import type { DeviceDescription } from "./client.ts";
 import { readConfig } from "./config.ts";
 import type { DeliveryRecord } from "./delivery.ts";
@@ -28,6 +33,7 @@ import type { ToolInput } from "./tools.ts";
 interface RegisteredSession {
 	description: SessionDescription;
 	peer: JsonLinePeer<SessionMessage, BrokerMessage>;
+	lastActiveAt: number | undefined;
 }
 
 interface PendingRequest {
@@ -128,10 +134,14 @@ export class Broker {
 		await this.#ipc.close();
 	}
 
-	listSessions(): SessionDescription[] {
+	listSessions() {
+		const now = Date.now();
 		return Array.from(
 			this.#sessions.values(),
-			({ description }) => description,
+			({ description, lastActiveAt }) =>
+				lastActiveAt === undefined
+					? description
+					: { ...description, lastActive: lastActive(lastActiveAt, now) },
 		);
 	}
 
@@ -494,6 +504,7 @@ export class Broker {
 			case "sync": {
 				this.#sessions.set(message.session.id, {
 					description: message.session,
+					lastActiveAt: message.lastActiveAt,
 					peer,
 				});
 				for (const launch of this.#launches.values())

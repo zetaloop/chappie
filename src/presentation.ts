@@ -267,7 +267,7 @@ export function resultRows<T extends Block>(
 					);
 					const label = line(session.agent, session.name);
 					add(
-						`  ${label}  ${line(session.cwd)}${status ? `  (${status})` : ""}`,
+						`  ${label}  ${line(session.cwd)}${status ? `  (${status})` : ""}${session.lastActive ? `  ${session.lastActive}` : ""}`,
 					);
 					if (expanded) add(`    ${line(session.id, session.model)}`);
 				}

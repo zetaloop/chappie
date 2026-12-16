@@ -74,7 +74,10 @@ export type SessionResult = (
 	| ChatResult
 	| CallResult
 	| { inputs: SessionInput[] }
-	| { sessions: SessionDescription[]; devices: DeviceDescription[] }
+	| {
+			sessions: (SessionDescription & { lastActive?: string })[];
+			devices: DeviceDescription[];
+	  }
 	| { session: SessionDescription }
 	| { history: string; cwd: string }
 	| { resource: ResourceData }
@@ -128,7 +131,12 @@ export type SessionMessage =
 			| { sessionId: string }
 			| { error: string }
 	  ))
-	| { type: "sync"; id: number; session: SessionDescription }
+	| {
+			type: "sync";
+			id: number;
+			session: SessionDescription;
+			lastActiveAt?: number;
+	  }
 	| { type: "unregister"; sessionId: string }
 	| { type: "resources"; resources: ResourceDescriptor[] }
 	| { type: "delivery"; delivery: DeliveryRecord }
