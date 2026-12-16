@@ -17,7 +17,7 @@ import {
 	truncateToWidth,
 } from "@earendil-works/pi-tui";
 import type { NativeTool } from "./local.ts";
-import { outgoingMessage, resultRows, toolSummary } from "./presentation.ts";
+import { resultRows, toolHeading, toolSummary } from "./presentation.ts";
 import type { FilePatch } from "./preview.ts";
 import { transferTitle } from "./transfer.ts";
 
@@ -55,6 +55,34 @@ function preview(body: Component, theme: Theme, tail = false): Component {
 	};
 }
 
+function invocation(
+	name: string,
+	args: unknown,
+	theme: Theme,
+	expanded: boolean,
+	details?: unknown,
+) {
+	const { action, note, text } = toolHeading(name, args, expanded, details);
+	const title =
+		theme.fg("toolTitle", theme.bold(name)) +
+		(action ? theme.fg("accent", ` ${action}`) : "") +
+		(note ? theme.fg("muted", `  ${note}`) : "");
+	if (text !== undefined) {
+		const view = new Container();
+		view.addChild(new Text(title, 0, 0));
+		const body = new Markdown(text, 0, 0, getMarkdownTheme());
+		view.addChild(expanded ? body : preview(body, theme));
+		return view;
+	}
+	if (expanded && args && Object.keys(args).length)
+		return new Text(
+			`${title}\n${theme.fg("muted", JSON.stringify(args, null, 2))}`,
+			0,
+			0,
+		);
+	return new TruncatedText(title);
+}
+
 export function renderCall(
 	name: string,
 ): NonNullable<ToolRenderers["renderCall"]> {
@@ -68,35 +96,9 @@ export function renderCall(
 			context.state.header = header;
 			return header;
 		}
-		const title = theme.fg("toolTitle", theme.bold(name));
-		if (name === "remote_call" && !context.expanded && !context.isPartial)
-			return new Container();
-		const message = outgoingMessage(name, args, context.expanded);
-		if (message) {
-			const view = new Container();
-			view.addChild(
-				new Text(
-					title +
-						(message.label ? theme.fg("muted", `  ${message.label}`) : ""),
-					0,
-					0,
-				),
-			);
-			const body = new Markdown(message.text, 0, 0, getMarkdownTheme());
-			view.addChild(context.expanded ? body : preview(body, theme));
-			return view;
-		}
-		if (context.expanded && args && Object.keys(args).length) {
-			return new Text(
-				`${title}\n${theme.fg("muted", JSON.stringify(args, null, 2))}`,
-				0,
-				0,
-			);
-		}
-		const summary = toolSummary(name, args, "rows");
-		return new TruncatedText(
-			summary ? `${title} ${theme.fg("muted", summary)}` : title,
-		);
+		return context.isPartial
+			? invocation(name, args, theme, context.expanded)
+			: new Container();
 	};
 }
 
@@ -158,17 +160,10 @@ export function renderResult(
 			expanded,
 			(bytes) => theme.fg("dim", formatSize(bytes)),
 		);
-		if (name === "remote_call" && !expanded && !context.isPartial) {
-			const action = toolSummary(name, context.args, "rows", result.details);
-			const note = !rows[0]?.title && rows[0]?.summary;
+		if (name !== "transfer" && !context.isPartial)
 			view.addChild(
-				new TruncatedText(
-					theme.fg("toolTitle", theme.bold(name)) +
-						theme.fg("accent", ` ${action}`) +
-						(note ? theme.fg("muted", `  ${note}`) : ""),
-				),
+				invocation(name, context.args, theme, expanded, result.details),
 			);
-		}
 		for (const row of rows) {
 			if (row.title) {
 				const icon = row.isError

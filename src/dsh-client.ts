@@ -16,7 +16,12 @@ import type { ToolCallViewProps } from "@deepseek-ai/dsh-client-ui-tool/client";
 import type {} from "@deepseek-ai/dsh-client-ui-workspace/client";
 import type { SessionId } from "@deepseek-ai/dsh-session";
 import { Fragment, createElement as h } from "react";
-import { outgoingMessage, resultRows, toolSummary } from "./presentation.ts";
+import {
+	destination,
+	outgoingMessage,
+	resultRows,
+	toolSummary,
+} from "./presentation.ts";
 
 export const inject = ["uiWorkspace", "slots"];
 
@@ -43,12 +48,9 @@ function ToolRow(
 		props.phase === "result"
 			? resultRows(name, args, props.block.content, props.block.meta, expanded)
 			: [];
-	const summary = toolSummary(
-		name,
-		args,
-		"inline",
-		props.phase === "result" ? props.block.meta : undefined,
-	);
+	const details = props.phase === "result" ? props.block.meta : undefined;
+	const summary = toolSummary(name, args, "inline", details);
+	const target = destination(name, details);
 	const message = outgoingMessage(name, args, expanded);
 	const first = rows[0]?.content[0];
 	const captions = rows.flatMap((row) => {
@@ -64,7 +66,7 @@ function ToolRow(
 		DisclosureRow,
 		{
 			icon: h(IconApiOutlineRegular, { size: 14 }),
-			title: name,
+			title: target ? `${name}  ${target}` : name,
 			open: expanded,
 			expandable: props.phase !== "preparing",
 			running: props.phase !== "result",

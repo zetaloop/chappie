@@ -19,9 +19,36 @@ import { historyText } from "./history.ts";
 import type { Host } from "./host.ts";
 import { ipcEndpoint, type SessionInput } from "./ipc.ts";
 import { localTools } from "./local.ts";
-import { outgoingMessage, resultRows, toolSummary } from "./presentation.ts";
+import { resultRows, toolHeading } from "./presentation.ts";
 import { createMessage, ProviderOutput } from "./provider.ts";
 import { Session } from "./session.ts";
+
+function invocation(
+	name: string,
+	args: unknown,
+	expanded: boolean,
+	details?: unknown,
+) {
+	const { action, note, text } = toolHeading(name, args, expanded, details);
+	const title = jsx("text", {
+		spans: [
+			{ t: name, s: "toolTitle strong" },
+			...(action ? [{ t: ` ${action}`, s: "accent" }] : []),
+			...(note ? [{ t: `  ${note}`, s: "muted" }] : []),
+		],
+	});
+	if (text !== undefined)
+		return [
+			title,
+			expanded ? jsx("md", { text }) : jsx("text", { text, lines: 5 }),
+		];
+	return expanded
+		? [
+				title,
+				jsx("code", { lang: "json", text: JSON.stringify(args, null, 2) }),
+			]
+		: [title];
+}
 
 export default async function chappie(omp: ExtensionAPI): Promise<void> {
 	const config = await readConfig();
@@ -178,31 +205,8 @@ export default async function chappie(omp: ExtensionAPI): Promise<void> {
 			description: tool.description,
 			parameters: z.toJSONSchema(tool.parameters),
 			renderCall(args, { expanded, isPartial }) {
-				if (tool.name === "remote_call" && !expanded && !isPartial) return;
-				const message = outgoingMessage(tool.name, args, expanded);
-				const summary = message?.label ?? toolSummary(tool.name, args, "rows");
-				const title = jsx("text", {
-					spans: [
-						{ t: tool.name, s: "toolTitle strong" },
-						{ t: ` ${summary}`, s: message ? "muted" : "accent" },
-					],
-				});
-				if (message)
-					return [
-						title,
-						expanded
-							? jsx("md", { text: message.text })
-							: jsx("text", { text: message.text, lines: 5 }),
-					];
-				return expanded
-					? [
-							title,
-							jsx("code", {
-								lang: "json",
-								text: JSON.stringify(args, null, 2),
-							}),
-						]
-					: title;
+				if (isPartial || tool.name === "transfer")
+					return invocation(tool.name, args, expanded);
 			},
 			renderResult(result, { expanded, isPartial }, _theme, args) {
 				const rows = resultRows(
@@ -246,19 +250,10 @@ export default async function chappie(omp: ExtensionAPI): Promise<void> {
 							]
 						: title;
 				});
-				if (tool.name === "remote_call" && !expanded && !isPartial) {
-					const action = toolSummary(tool.name, args, "rows", result.details);
-					const note = !rows[0]?.title && rows[0]?.summary;
+				if (tool.name !== "transfer" && !isPartial)
 					nodes.unshift(
-						jsx("text", {
-							spans: [
-								{ t: tool.name, s: "toolTitle strong" },
-								{ t: ` ${action}`, s: "accent" },
-								...(note ? [{ t: `  ${note}`, s: "muted" }] : []),
-							],
-						}),
+						...invocation(tool.name, args, expanded, result.details),
 					);
-				}
 				return nodes;
 			},
 			async execute(_id, args, signal, update, ctx) {

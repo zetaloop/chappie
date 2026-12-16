@@ -8,9 +8,17 @@ function fields(value: unknown): Record<string, unknown> {
 		: {};
 }
 
-function workspace(session: Record<string, unknown>): string {
+function workspace(session: Record<string, unknown>, prefix = "@"): string {
 	if (!session.device) return "";
-	return line(`@${session.device}${session.name ? `/${session.name}` : ""}`);
+	return line(
+		`${prefix}${session.device}${session.name ? `/${session.name}` : ""}`,
+	);
+}
+
+export function destination(name: string, details: unknown) {
+	if (name === "remote_chat" || name === "remote_exit")
+		return workspace(fields(details), "→ ");
+	return name === "remote_call" ? workspace(fields(details)) : "";
 }
 
 function list(value: unknown, format?: (item: string) => string): string {
@@ -103,6 +111,22 @@ export function outgoingMessage(
 	return {
 		text,
 		label: line(expanded && sessionId, replyTo && "reply", expanded && replyTo),
+	};
+}
+
+export function toolHeading(
+	name: string,
+	args: unknown,
+	expanded: boolean,
+	details?: unknown,
+) {
+	const message = outgoingMessage(name, args, expanded);
+	const calls = fields(details).calls as CallRange[] | undefined;
+	const summary = !expanded && calls?.length === 1 && calls[0]?.view?.summary;
+	return {
+		action: expanded || message ? "" : toolSummary(name, args, "rows", details),
+		note: line(summary, destination(name, details), message?.label),
+		text: message?.text,
 	};
 }
 
