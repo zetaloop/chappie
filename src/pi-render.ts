@@ -3,6 +3,7 @@ import { parseStreamingJson } from "@earendil-works/pi-ai";
 import {
 	formatSize,
 	getMarkdownTheme,
+	renderDiff,
 	type Theme,
 	type ToolRendererResolver,
 	type ToolRenderers,
@@ -17,7 +18,26 @@ import {
 } from "@earendil-works/pi-tui";
 import type { NativeTool } from "./local.ts";
 import { outgoingMessage, resultRows, toolSummary } from "./presentation.ts";
+import type { FilePatch } from "./preview.ts";
 import { transferTitle } from "./transfer.ts";
+
+function fileDiff(file: FilePatch) {
+	return file.hunks
+		.map(({ oldStart, newStart, lines }) => {
+			let before = oldStart;
+			let after = newStart;
+			return lines
+				.map((line) => {
+					if (line.startsWith("-")) return `-${before++} ${line.slice(1)}`;
+					if (line.startsWith("+")) return `+${after++} ${line.slice(1)}`;
+					if (!line.startsWith(" ")) return line;
+					before++;
+					return ` ${after++} ${line.slice(1)}`;
+				})
+				.join("\n");
+		})
+		.join("\n…\n");
+}
 
 function preview(body: Component, theme: Theme, tail = false): Component {
 	return {
@@ -158,6 +178,10 @@ export function renderResult(
 					? theme.fg("muted", `  ${row.summary}`)
 					: "";
 				view.addChild(new TruncatedText(`${icon} ${row.title}${summary}`));
+			}
+			for (const file of row.files ?? []) {
+				view.addChild(new Text(theme.fg("accent", file.path), 0, 0));
+				view.addChild(new Text(renderDiff(fileDiff(file)), 0, 0));
 			}
 			const body = row.content
 				.flatMap((block) => (block.type === "text" ? [block.text] : []))

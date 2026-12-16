@@ -2,6 +2,7 @@ import type { Context } from "@deepseek-ai/cordis";
 import type {} from "@deepseek-ai/dsh-client-locale/client";
 import {
 	CodeBlock,
+	DiffBlock,
 	DisclosureRow,
 	IconApiOutlineRegular,
 	MarkdownText,
@@ -104,6 +105,33 @@ function ToolRow(
 					row.title &&
 						h("strong", null, `${row.isError ? "✗" : "✓"} ${row.title}`),
 					row.summary && h("span", null, `  ${row.summary}`),
+					row.files &&
+						h(DiffBlock, {
+							diffs: row.files.flatMap(({ path, hunks }) =>
+								hunks.map(({ lines }) => ({
+									path,
+									oldText: lines
+										.filter((l) => l.startsWith(" ") || l.startsWith("-"))
+										.map((l) => l.slice(1))
+										.join("\n"),
+									newText: lines
+										.filter((l) => l.startsWith(" ") || l.startsWith("+"))
+										.map((l) => l.slice(1))
+										.join("\n"),
+								})),
+							),
+							labels: {
+								copy: props.t("copy"),
+								copied: props.t("copied"),
+								codeLabel: props.t("codeBlock.title"),
+								wrapLabel: props.t("codeBlock.wrap"),
+								unwrapLabel: props.t("codeBlock.unwrap"),
+								collapse: props.t("collapse"),
+								collapseAria: props.t("diff.collapseAria"),
+								expand: (n) => props.t("diff.expandRest", { count: n, n }),
+								expandAria: (n) => props.t("diff.expandAria", { count: n, n }),
+							},
+						}),
 					text && code(text),
 					images.length
 						? props.renderFactorySlot("conversation.images.content", {

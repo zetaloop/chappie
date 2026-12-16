@@ -1,5 +1,5 @@
 import type { TransferDetails } from "./files.ts";
-import type { CallPreview, CallRange } from "./preview.ts";
+import type { CallPreview, CallRange, FilePatch } from "./preview.ts";
 import { displayPath, transferRows } from "./transfer.ts";
 
 function fields(value: unknown): Record<string, unknown> {
@@ -110,6 +110,7 @@ export interface ResultRow<T extends Block> {
 	title?: string;
 	summary?: string;
 	shell?: boolean;
+	files?: FilePatch[];
 	isError?: boolean;
 	content: readonly (T | { type: "text"; text: string })[];
 }
@@ -189,6 +190,7 @@ export function resultRows<T extends Block>(
 				if (expanded || batch) row.title = callSummary(calls[index], view);
 				if (view?.summary) row.summary = view.summary;
 				if (view?.shell) row.shell = true;
+				if (expanded && view?.files) row.files = view.files;
 				if (!expanded) {
 					// Each image is followed by its full resource URI in the model's content.
 					row.content = blocks.filter(

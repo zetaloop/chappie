@@ -230,6 +230,8 @@ export default async function chappie(omp: ExtensionAPI): Promise<void> {
 								}),
 							]
 						: [];
+					for (const { path, hunks } of row.files ?? [])
+						title.push(jsx("diff", { path, hunks }));
 					const text = row.content
 						.flatMap((block) => (block.type === "text" ? [block.text] : []))
 						.join("\n");

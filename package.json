@@ -43,6 +43,7 @@
 		"@types/ws": "^8.18.2",
 		"@zetaloop/born-native": "0.3.0",
 		"cross-spawn": "^7.0.6",
+		"diff": "^9.0.0",
 		"esbuild": "^0.28.2",
 		"mime": "^4.1.2",
 		"solid-js": "^1.9.19",
