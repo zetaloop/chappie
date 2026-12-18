@@ -226,6 +226,7 @@ export default async function chappie(omp: ExtensionAPI): Promise<void> {
     omp.registerTool({
       name: tool.name,
       label: tool.name,
+      loadMode: "essential",
       description: tool.description,
       parameters: z.toJSONSchema(tool.parameters),
       renderCall(args, { expanded, isPartial }) {
