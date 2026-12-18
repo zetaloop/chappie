@@ -234,15 +234,13 @@ export class Session {
 		}
 	}
 
-	async settled(error?: unknown): Promise<void> {
+	async settled(error?: Error | string): Promise<void> {
 		const starting = this.#starting;
 		this.#starting = false;
 		const reason =
 			error instanceof Error
 				? error.message
-				: error === undefined
-					? "Session ended before the request completed"
-					: String(error);
+				: (error ?? "Session ended before the request completed");
 		if (error !== undefined || starting)
 			this.#rejectReady(error ?? new Error(reason));
 		const active = this.#active;

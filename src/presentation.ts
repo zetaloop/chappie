@@ -9,10 +9,9 @@ function fields(value: unknown): Record<string, unknown> {
 }
 
 function workspace(session: Record<string, unknown>, prefix = "@"): string {
-	if (!session.device) return "";
-	return line(
-		`${prefix}${session.device}${session.name ? `/${session.name}` : ""}`,
-	);
+	const device = line(session.device);
+	const name = line(session.name);
+	return device ? `${prefix}${device}${name ? `/${name}` : ""}` : "";
 }
 
 export function destination(name: string, details: unknown) {
@@ -69,7 +68,7 @@ export function toolSummary(
 	const args = fields(value);
 	switch (name) {
 		case "remote_launch":
-			return line(args.agent, args.mode && `(${args.mode})`, args.cwd);
+			return line(args.agent, args.mode && `(${line(args.mode)})`, args.cwd);
 		case "remote_tools":
 			return line(list(args.names));
 		case "remote_call": {
@@ -352,13 +351,14 @@ export function resultRows<T extends Block>(
 						list(activity.tools ?? activity.kinds),
 					);
 					const label = line(session.agent, session.name);
+					const time = line(session.lastActive);
 					add(
-						`  ${label}  ${line(session.cwd)}${status ? `  (${status})` : ""}${session.lastActive ? `  ${session.lastActive}` : ""}`,
+						`  ${label}  ${line(session.cwd)}${status ? `  (${status})` : ""}${time ? `  ${time}` : ""}`,
 					);
 					if (expanded) add(`    ${line(session.id, session.model)}`);
 				}
 			}
-			if (expanded) add(`self: ${data.self}`);
+			if (expanded) add(line("self:", data.self));
 			break;
 		}
 		case "remote_tools": {
@@ -372,7 +372,7 @@ export function resultRows<T extends Block>(
 				if (!tools.length) add("No tools");
 				for (const { name, description, parameters, ...extra } of tools) {
 					add(
-						`${name}\n${description}\n${JSON.stringify(parameters, null, 2)}`,
+						[name, description, JSON.stringify(parameters, null, 2)].join("\n"),
 					);
 					if (Object.keys(extra).length) add(JSON.stringify(extra, null, 2));
 				}

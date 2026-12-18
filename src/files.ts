@@ -90,7 +90,7 @@ export async function transferFiles(
 	update?.({ device, files: [], resources: [] });
 	if (!args.files) {
 		const resources = await Promise.all(
-			args.paths.map((requested) =>
+			args.paths.map(async (requested) =>
 				requested.startsWith("chappie://")
 					? context.resources.describe(context.id, requested)
 					: context.resources.registerFile(

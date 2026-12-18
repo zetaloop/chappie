@@ -41,14 +41,14 @@ interface PendingRequest {
 	resolve(result: SessionResult): void;
 	reject(error: Error): void;
 	signal: AbortSignal;
-	onAbort(): void;
+	onAbort: () => void;
 }
 
 interface ChangeWaiter {
 	resolve(): void;
 	reject(error: Error): void;
 	signal: AbortSignal;
-	onAbort(): void;
+	onAbort: () => void;
 }
 
 interface PendingLaunch {
@@ -58,7 +58,7 @@ interface PendingLaunch {
 	request?: LaunchRequest;
 	sessionId?: string;
 	resolve(sessionId: string): void;
-	reject(error: Error): void;
+	reject: (error: Error) => void;
 }
 
 export interface InitializedSession extends Omit<SessionInspection, "tools"> {

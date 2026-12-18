@@ -160,10 +160,10 @@ export default async function chappie(omp: ExtensionAPI): Promise<void> {
 			unsubscribe?.();
 			manager = ctx.sessionManager as SessionManager;
 			const store = manager;
-			const append = store.appendModelChange;
+			const append = store.appendModelChange.bind(store);
 			// OMP journals model selection after updating its live model.
-			const record: typeof append = function (this: SessionManager, ...args) {
-				const result = append.apply(this, args);
+			const record: typeof append = (...args) => {
+				const result = append(...args);
 				session.update();
 				return result;
 			};

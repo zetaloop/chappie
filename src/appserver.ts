@@ -32,6 +32,7 @@ export class AppServer {
 	}
 
 	static async query<T>(
+		this: void,
 		method: string,
 		params: Record<string, unknown> = {},
 		signal?: AbortSignal,
@@ -105,7 +106,7 @@ export class AppServer {
 			ready.reject(error);
 			this.#ended(error);
 		});
-		socket.on("message", (data) => this.#message(data.toString()));
+		socket.on("message", (data: Buffer) => this.#message(data.toString()));
 		this.#close = () => {
 			socket.terminate();
 			stream?.destroy();
