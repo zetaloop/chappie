@@ -278,8 +278,8 @@ importers:
         specifier: ^8.18.2
         version: 8.18.2
       '@zetaloop/born-native':
-        specifier: 0.3.0
-        version: 0.3.0(@earendil-works/pi-coding-agent@1.10.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(ws@8.23.3)(zod@4.6.7))(@earendil-works/pi-tui@1.10.0)
+        specifier: 0.3.1
+        version: 0.3.1(@earendil-works/pi-coding-agent@1.10.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(ws@8.23.3)(zod@4.6.7))(@earendil-works/pi-tui@1.10.0)
       cross-spawn:
         specifier: ^8.0.0
         version: 8.0.0
@@ -1999,8 +1999,8 @@ packages:
   '@types/ws@8.18.2':
     resolution: {integrity: sha512-67MQl+fpWKVTT1NYdnmo3U4sc/xPo/zQBncVnI74qmQa0z/b+1g6iYqNmGCPbxO+zz2aklb08a0oHfegiVd0/w==}
 
-  '@zetaloop/born-native@0.3.0':
-    resolution: {integrity: sha512-n1K+Rr8RWJrG4m/2B54yWh/fLb5giIMm/aHFZ2Zq+4MO/9mjEmsRy0U5orCEv9+HOQT/XGOZ8/FntH2nZNuayw==}
+  '@zetaloop/born-native@0.3.1':
+    resolution: {integrity: sha512-YTOnpea2bm33Go1AtB8Yn3Rdg+MVgwRenks7/ogygLEjeSUvvjBAqGsOmgkToOTxxsMBacCKWCdWnRFnbDdNXA==}
     peerDependencies:
       '@earendil-works/pi-coding-agent': '*'
       '@earendil-works/pi-tui': '*'
@@ -5157,7 +5157,7 @@ snapshots:
     dependencies:
       '@types/node': 26.6.12
 
-  '@zetaloop/born-native@0.3.0(@earendil-works/pi-coding-agent@1.10.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(ws@8.23.3)(zod@4.6.7))(@earendil-works/pi-tui@1.10.0)':
+  '@zetaloop/born-native@0.3.1(@earendil-works/pi-coding-agent@1.10.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(ws@8.23.3)(zod@4.6.7))(@earendil-works/pi-tui@1.10.0)':
     dependencies:
       '@bufbuild/protobuf': 2.17.0
       '@earendil-works/pi-mcp': 1.10.0

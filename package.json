@@ -81,7 +81,7 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/ws": "^8.18.2",
-    "@zetaloop/born-native": "0.3.0",
+    "@zetaloop/born-native": "0.3.1",
     "cross-spawn": "^8.0.0",
     "diff": "^9.0.0",
     "esbuild": "^0.28.2",
