@@ -32,9 +32,9 @@ If the task has no workspace, propose a device, agent and working directory. Use
 
 ```json
 {
-	"device": "<device-id>",
-	"agent": "pi",
-	"cwd": "/path/to/project"
+  "device": "<device-id>",
+  "agent": "pi",
+  "cwd": "/path/to/project"
 }
 ```
 
@@ -56,11 +56,11 @@ Names and parameters come from the selected agent. For example, a Pi session acc
 
 ```json
 {
-	"sessionId": "<session-id>",
-	"calls": [
-		{ "name": "read", "arguments": { "path": "package.json" } },
-		{ "name": "read", "arguments": { "path": "src/index.ts" } }
-	]
+  "sessionId": "<session-id>",
+  "calls": [
+    { "name": "read", "arguments": { "path": "package.json" } },
+    { "name": "read", "arguments": { "path": "src/index.ts" } }
+  ]
 }
 ```
 
@@ -74,8 +74,8 @@ ChatGPT removes the middle of tool responses exceeding 10,000 tokens. Limit nati
 
 ```json
 {
-	"sessionId": "<session-id>",
-	"text": "The parser accepts the input. I'm checking how its caller handles the result."
+  "sessionId": "<session-id>",
+  "text": "The parser accepts the input. I'm checking how its caller handles the result."
 }
 ```
 
@@ -87,9 +87,9 @@ When the agent requests a summary or title, the result includes its instructions
 
 ```json
 {
-	"sessionId": "<session-id>",
-	"replyTo": "<request-id>",
-	"text": "The requested summary."
+  "sessionId": "<session-id>",
+  "replyTo": "<request-id>",
+  "text": "The requested summary."
 }
 ```
 
@@ -105,8 +105,8 @@ Pair destination paths with ChatGPT attachments:
 
 ```json
 {
-	"paths": ["assets/reference.png", "data/input.csv"],
-	"files": ["/mnt/data/reference.png", "/mnt/data/input.csv"]
+  "paths": ["assets/reference.png", "data/input.csv"],
+  "files": ["/mnt/data/reference.png", "/mnt/data/input.csv"]
 }
 ```
 
@@ -118,8 +118,8 @@ Export files from the selected session:
 
 ```json
 {
-	"sessionId": "<session-id>",
-	"paths": ["build/output.zip", "renders/preview.png"]
+  "sessionId": "<session-id>",
+  "paths": ["build/output.zip", "renders/preview.png"]
 }
 ```
 
@@ -133,12 +133,12 @@ Send files using `to`:
 
 ```json
 {
-	"sessionId": "<source-session>",
-	"paths": ["build/output.zip"],
-	"to": {
-		"sessionId": "<destination-session>",
-		"paths": ["downloads/output.zip"]
-	}
+  "sessionId": "<source-session>",
+  "paths": ["build/output.zip"],
+  "to": {
+    "sessionId": "<destination-session>",
+    "paths": ["downloads/output.zip"]
+  }
 }
 ```
 
@@ -146,12 +146,12 @@ Retrieve files using `from`:
 
 ```json
 {
-	"sessionId": "<destination-session>",
-	"paths": ["downloads/output.zip"],
-	"from": {
-		"sessionId": "<source-session>",
-		"paths": ["build/output.zip"]
-	}
+  "sessionId": "<destination-session>",
+  "paths": ["downloads/output.zip"],
+  "from": {
+    "sessionId": "<source-session>",
+    "paths": ["build/output.zip"]
+  }
 }
 ```
 

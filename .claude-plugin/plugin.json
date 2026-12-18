@@ -1,5 +1,5 @@
 {
-	"name": "chappie",
-	"description": "Control Claude Code from another assistant, or use Claude Code to run tools in other agent sessions.",
-	"mcpServers": "./.claude-plugin/mcp.json"
+  "name": "chappie",
+  "description": "Control Claude Code from another assistant, or use Claude Code to run tools in other agent sessions.",
+  "mcpServers": "./.claude-plugin/mcp.json"
 }

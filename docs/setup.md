@@ -25,9 +25,9 @@ Add Remote to the model picker in `~/.claude/settings.json`:
 
 ```json
 {
-	"modelPicker": {
-		"options": [{ "model": "remote", "label": "Remote" }]
-	}
+  "modelPicker": {
+    "options": [{ "model": "remote", "label": "Remote" }]
+  }
 }
 ```
 

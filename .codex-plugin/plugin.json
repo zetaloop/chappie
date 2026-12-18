@@ -1,13 +1,13 @@
 {
-	"name": "chappie",
-	"description": "Connect ChatGPT and local agents across devices",
-	"mcpServers": {
-		"chappie": {
-			"command": "node",
-			"args": ["dist/cli.js", "codex"],
-			"env_vars": ["CODEX_HOME"],
-			"cwd": "."
-		}
-	},
-	"version": "1.2.0"
+  "name": "chappie",
+  "description": "Connect ChatGPT and local agents across devices",
+  "mcpServers": {
+    "chappie": {
+      "command": "node",
+      "args": ["dist/cli.js", "codex"],
+      "env_vars": ["CODEX_HOME"],
+      "cwd": "."
+    }
+  },
+  "version": "1.2.0"
 }
