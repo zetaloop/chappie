@@ -5,4 +5,8 @@ allowBuilds:
   onnxruntime-node: true
   protobufjs: true
 minimumReleaseAgeExclude:
-  - "@zetaloop/born-native@0.3.0"
+  - "@deepseek-ai/dsh-*"
+  - "@earendil-works/pi-*"
+  - "@oh-my-pi/*"
+  - "@opencode/*"
+  - "@zetaloop/born-native"
