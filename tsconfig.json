@@ -1,22 +1,21 @@
 {
-	"compilerOptions": {
-		"exactOptionalPropertyTypes": true,
-		"isolatedModules": true,
-		"module": "NodeNext",
-		"moduleResolution": "NodeNext",
-		"noImplicitOverride": true,
-		"noUncheckedIndexedAccess": true,
-		"noUnusedLocals": true,
-		"noUnusedParameters": true,
-		"resolveJsonModule": true,
-		"skipLibCheck": true,
-		"strict": true,
-		"target": "ES2024",
-		"types": ["node"],
-		"verbatimModuleSyntax": true,
-		"rewriteRelativeImportExtensions": true,
-		"rootDir": "src",
-		"outDir": "dist"
-	},
-	"include": ["src"]
+  "compilerOptions": {
+    "exactOptionalPropertyTypes": true,
+    "isolatedModules": true,
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "noImplicitOverride": true,
+    "noUncheckedIndexedAccess": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "target": "ES2024",
+    "types": ["node"],
+    "verbatimModuleSyntax": true,
+    "allowImportingTsExtensions": true,
+    "noEmit": true
+  },
+  "include": ["src", "scripts"]
 }

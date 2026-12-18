@@ -24,7 +24,7 @@ jobs:
       - uses: pnpm/setup@v3
         with:
           runtime: node@26
-      - uses: biomejs/setup-biome@v2
+      - run: pnpm add -g oxfmt oxlint tsrs
       - run: pnpm check
       - run: pnpm pack
       - run: |

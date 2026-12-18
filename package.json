@@ -1,167 +1,166 @@
 {
-	"name": "@zetaloop/chappie",
-	"version": "1.2.0",
-	"description": "Connect ChatGPT and coding agents across devices",
-	"devDependencies": {
-		"@ai-sdk/provider": "^4.0.38",
-		"@deepseek-ai/cordis": "4.2.0-alpha.1",
-		"@deepseek-ai/dsh-agent": "0.2.3-alpha.2",
-		"@deepseek-ai/dsh-agent-preset-registry": "0.2.3-alpha.2",
-		"@deepseek-ai/dsh-api-session-controller": "0.2.3-alpha.2",
-		"@deepseek-ai/dsh-attachment": "0.2.3-alpha.2",
-		"@deepseek-ai/dsh-client-connection": "0.2.3-alpha.2",
-		"@deepseek-ai/dsh-client-locale": "0.2.3-alpha.2",
-		"@deepseek-ai/dsh-client-ui-chat": "0.2.3-alpha.2",
-		"@deepseek-ai/dsh-client-ui-conversation": "0.2.3-alpha.2",
-		"@deepseek-ai/dsh-client-ui-primitives": "0.2.3-alpha.2",
-		"@deepseek-ai/dsh-client-ui-renderer": "0.2.3-alpha.2",
-		"@deepseek-ai/dsh-client-ui-slots": "0.2.3-alpha.2",
-		"@deepseek-ai/dsh-client-ui-tool": "0.2.3-alpha.2",
-		"@deepseek-ai/dsh-client-ui-workspace": "0.2.3-alpha.2",
-		"@deepseek-ai/dsh-llm": "0.2.3-alpha.2",
-		"@deepseek-ai/dsh-session": "0.2.3-alpha.2",
-		"@deepseek-ai/dsh-session-query": "0.2.3-alpha.2",
-		"@deepseek-ai/dsh-session-title": "0.2.3-alpha.2",
-		"@deepseek-ai/dsh-skill": "0.2.3-alpha.2",
-		"@deepseek-ai/dsh-tools": "0.2.3-alpha.2",
-		"@deepseek-ai/dsh-working-directory": "0.2.3-alpha.2",
-		"@earendil-works/pi-ai": "^1.5.2",
-		"@earendil-works/pi-coding-agent": "^1.5.2",
-		"@earendil-works/pi-tui": "^1.5.2",
-		"@modelcontextprotocol/node": "^2.1.2",
-		"@modelcontextprotocol/server": "^2.4.0",
-		"@oh-my-pi/pi-ai": "^19.4.10",
-		"@oh-my-pi/pi-coding-agent": "^19.4.10",
-		"@oh-my-pi/pi-tui": "^19.4.10",
-		"@oh-my-pi/pi-utils": "^19.4.10",
-		"@opencode/client": "^2.3.0",
-		"@opencode/plugin": "^2.3.0",
-		"@opentui/solid": "^0.9.1",
-		"@types/cross-spawn": "^6.0.6",
-		"@types/node": "^26.6.6",
-		"@types/react": "^18.3.32",
-		"@types/ws": "^8.18.2",
-		"@zetaloop/born-native": "0.3.0",
-		"cross-spawn": "^7.0.6",
-		"diff": "^9.0.0",
-		"esbuild": "^0.28.2",
-		"mime": "^4.1.2",
-		"solid-js": "^1.9.19",
-		"typebox": "^1.4.7",
-		"typescript": "^7.0.2",
-		"ws": "^8.23.0",
-		"zod": "^4.6.7"
-	},
-	"scripts": {
-		"format": "biome check --write .",
-		"check": "biome check . && tsc --noEmit",
-		"build": "node scripts/build.ts",
-		"prepack": "pnpm build"
-	},
-	"keywords": [
-		"pi-package",
-		"chatgpt",
-		"mcp"
-	],
-	"author": "zetaloop",
-	"license": "MIT",
-	"packageManager": "pnpm@12.4.1",
-	"type": "module",
-	"engines": {
-		"node": ">=26",
-		"pnpm": ">=12"
-	},
-	"pi": {
-		"extensions": [
-			"./dist/index.js"
-		]
-	},
-	"dsh": {
-		"client": {
-			"platform": "web",
-			"inject": [
-				"@deepseek-ai/dsh-client-ui-tool",
-				"@deepseek-ai/dsh-client-ui-workspace"
-			]
-		},
-		"bundle": {
-			"patch": "./cordis.patch.yml"
-		}
-	},
-	"peerDependencies": {
-		"@deepseek-ai/dsh-llm": "*",
-		"@earendil-works/pi-ai": "*",
-		"@earendil-works/pi-coding-agent": "*",
-		"@earendil-works/pi-tui": "*",
-		"@oh-my-pi/pi-ai": "*",
-		"@oh-my-pi/pi-coding-agent": "*",
-		"@oh-my-pi/pi-tui": "^19.4.10",
-		"@oh-my-pi/pi-utils": "*",
-		"@opentui/solid": "^0.9.1",
-		"solid-js": "^1.9.19"
-	},
-	"files": [
-		"dist",
-		"docs",
-		"cordis.patch.yml",
-		".antigravity-plugin",
-		"mcp_config.json",
-		".codex-plugin",
-		".claude-plugin",
-		"hooks"
-	],
-	"publishConfig": {
-		"access": "public"
-	},
-	"repository": {
-		"type": "git",
-		"url": "git+https://github.com/zetaloop/chappie.git"
-	},
-	"bin": {
-		"chappie": "./dist/cli.js"
-	},
-	"peerDependenciesMeta": {
-		"@deepseek-ai/dsh-llm": {
-			"optional": true
-		},
-		"@earendil-works/pi-ai": {
-			"optional": true
-		},
-		"@earendil-works/pi-coding-agent": {
-			"optional": true
-		},
-		"@earendil-works/pi-tui": {
-			"optional": true
-		},
-		"@oh-my-pi/pi-ai": {
-			"optional": true
-		},
-		"@oh-my-pi/pi-coding-agent": {
-			"optional": true
-		},
-		"@oh-my-pi/pi-tui": {
-			"optional": true
-		},
-		"@oh-my-pi/pi-utils": {
-			"optional": true
-		},
-		"@opentui/solid": {
-			"optional": true
-		},
-		"solid-js": {
-			"optional": true
-		}
-	},
-	"omp": {
-		"extensions": [
-			"./dist/omp.js"
-		]
-	},
-	"exports": {
-		".": "./dist/index.js",
-		"./dsh": "./dist/dsh.js",
-		"./client": "./dist/dsh-client.js",
-		"./server": "./dist/opencode.js",
-		"./tui": "./dist/opencode-tui.js"
-	}
+  "name": "@zetaloop/chappie",
+  "version": "1.2.0",
+  "description": "Connect ChatGPT and coding agents across devices",
+  "keywords": [
+    "chatgpt",
+    "mcp",
+    "pi-package"
+  ],
+  "license": "MIT",
+  "author": "zetaloop",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zetaloop/chappie.git"
+  },
+  "bin": {
+    "chappie": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "docs",
+    "cordis.patch.yml",
+    ".antigravity-plugin",
+    "mcp_config.json",
+    ".codex-plugin",
+    ".claude-plugin",
+    "hooks"
+  ],
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.js",
+    "./dsh": "./dist/dsh.js",
+    "./client": "./dist/dsh-client.js",
+    "./server": "./dist/opencode.js",
+    "./tui": "./dist/opencode-tui.js"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "node scripts/build.ts",
+    "check": "oxfmt --check && oxlint --type-aware --deny-warnings && tsrs",
+    "format": "oxlint --type-aware --fix --deny-warnings && oxfmt",
+    "prepack": "pnpm build"
+  },
+  "devDependencies": {
+    "@ai-sdk/provider": "^4.0.38",
+    "@deepseek-ai/cordis": "4.2.0-alpha.1",
+    "@deepseek-ai/dsh-agent": "0.2.3-alpha.2",
+    "@deepseek-ai/dsh-agent-preset-registry": "0.2.3-alpha.2",
+    "@deepseek-ai/dsh-api-session-controller": "0.2.3-alpha.2",
+    "@deepseek-ai/dsh-attachment": "0.2.3-alpha.2",
+    "@deepseek-ai/dsh-client-connection": "0.2.3-alpha.2",
+    "@deepseek-ai/dsh-client-locale": "0.2.3-alpha.2",
+    "@deepseek-ai/dsh-client-ui-chat": "0.2.3-alpha.2",
+    "@deepseek-ai/dsh-client-ui-conversation": "0.2.3-alpha.2",
+    "@deepseek-ai/dsh-client-ui-primitives": "0.2.3-alpha.2",
+    "@deepseek-ai/dsh-client-ui-renderer": "0.2.3-alpha.2",
+    "@deepseek-ai/dsh-client-ui-slots": "0.2.3-alpha.2",
+    "@deepseek-ai/dsh-client-ui-tool": "0.2.3-alpha.2",
+    "@deepseek-ai/dsh-client-ui-workspace": "0.2.3-alpha.2",
+    "@deepseek-ai/dsh-llm": "0.2.3-alpha.2",
+    "@deepseek-ai/dsh-session": "0.2.3-alpha.2",
+    "@deepseek-ai/dsh-session-query": "0.2.3-alpha.2",
+    "@deepseek-ai/dsh-session-title": "0.2.3-alpha.2",
+    "@deepseek-ai/dsh-skill": "0.2.3-alpha.2",
+    "@deepseek-ai/dsh-tools": "0.2.3-alpha.2",
+    "@deepseek-ai/dsh-working-directory": "0.2.3-alpha.2",
+    "@earendil-works/pi-ai": "^1.5.2",
+    "@earendil-works/pi-coding-agent": "^1.5.2",
+    "@earendil-works/pi-tui": "^1.5.2",
+    "@modelcontextprotocol/node": "^2.1.2",
+    "@modelcontextprotocol/server": "^2.4.0",
+    "@oh-my-pi/pi-ai": "^19.4.10",
+    "@oh-my-pi/pi-coding-agent": "^19.4.10",
+    "@oh-my-pi/pi-tui": "^19.4.10",
+    "@oh-my-pi/pi-utils": "^19.4.10",
+    "@opencode/client": "^2.3.0",
+    "@opencode/plugin": "^2.3.0",
+    "@opentui/solid": "^0.9.1",
+    "@types/cross-spawn": "^6.0.6",
+    "@types/node": "^26.6.6",
+    "@types/react": "^18.3.32",
+    "@types/ws": "^8.18.2",
+    "@zetaloop/born-native": "0.3.0",
+    "cross-spawn": "^7.0.6",
+    "diff": "^9.0.0",
+    "esbuild": "^0.28.2",
+    "mime": "^4.1.2",
+    "solid-js": "^1.9.19",
+    "typebox": "^1.4.7",
+    "ws": "^8.23.0",
+    "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-llm": "*",
+    "@earendil-works/pi-ai": "*",
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*",
+    "@oh-my-pi/pi-ai": "*",
+    "@oh-my-pi/pi-coding-agent": "*",
+    "@oh-my-pi/pi-tui": "^19.4.10",
+    "@oh-my-pi/pi-utils": "*",
+    "@opentui/solid": "^0.9.1",
+    "solid-js": "^1.9.19"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-llm": {
+      "optional": true
+    },
+    "@earendil-works/pi-ai": {
+      "optional": true
+    },
+    "@earendil-works/pi-coding-agent": {
+      "optional": true
+    },
+    "@earendil-works/pi-tui": {
+      "optional": true
+    },
+    "@oh-my-pi/pi-ai": {
+      "optional": true
+    },
+    "@oh-my-pi/pi-coding-agent": {
+      "optional": true
+    },
+    "@oh-my-pi/pi-tui": {
+      "optional": true
+    },
+    "@oh-my-pi/pi-utils": {
+      "optional": true
+    },
+    "@opentui/solid": {
+      "optional": true
+    },
+    "solid-js": {
+      "optional": true
+    }
+  },
+  "engines": {
+    "node": ">=26",
+    "pnpm": ">=12"
+  },
+  "packageManager": "pnpm@12.4.1",
+  "dsh": {
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-tool",
+        "@deepseek-ai/dsh-client-ui-workspace"
+      ]
+    },
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "omp": {
+    "extensions": [
+      "./dist/omp.js"
+    ]
+  },
+  "pi": {
+    "extensions": [
+      "./dist/index.js"
+    ]
+  }
 }

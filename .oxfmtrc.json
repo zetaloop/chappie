@@ -1,0 +1,4 @@
+{
+  "sortImports": true,
+  "sortPackageJson": { "sortScripts": true }
+}
