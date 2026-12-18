@@ -3,14 +3,9 @@ import { hostname } from "node:os";
 import { resolve } from "node:path";
 
 import {
-  type Api,
   type AssistantMessage,
   createAssistantMessageEventStream,
-  createProvider,
   getCurrentTools,
-  type Model,
-  type StreamOptions,
-  type TranscriptContext,
   type UserMessage,
 } from "@earendil-works/pi-ai";
 import {
@@ -27,11 +22,11 @@ import * as z from "zod";
 import { type Activity, branchActivity, hasContent } from "./activity.ts";
 import { readConfig } from "./config.ts";
 import { historyText } from "./history.ts";
-import type { Host, Output } from "./host.ts";
+import type { Host } from "./host.ts";
 import type { SessionInput } from "./ipc.ts";
 import { localTools } from "./local.ts";
 import { codemodeRenderer, renderCall, renderResult } from "./pi-render.ts";
-import { createMessage, ProviderOutput } from "./provider.ts";
+import { createMessage, providerConfig, ProviderOutput } from "./provider.ts";
 import { Session } from "./session.ts";
 
 interface Notice extends Activity {
@@ -212,63 +207,29 @@ export default async function chappie(pi: ExtensionAPI): Promise<void> {
       },
     });
   }
-  pi.registerProvider(
-    createChappieProvider((output, input, options) => {
+  pi.registerProvider("chappie", {
+    ...providerConfig(config),
+    name: "Chappie",
+    streamSimple(model, input, options) {
+      const stream = createAssistantMessageEventStream();
+      const message = createMessage<AssistantMessage["stopReason"]>(model, "pending");
+      const output = new ProviderOutput(message, stream, options?.signal);
+      if (output.closed) return stream;
       const kind = options?.signal ? requests.get(options.signal) : undefined;
-      if (kind) return session.generate(output, { kind, input });
-      const registered = new Map(pi.getAllTools().map((tool) => [tool.name, tool]));
-      return session.start(
-        output,
-        getCurrentTools(input.messages).map((tool) => ({
+      if (kind) {
+        void session
+          .generate(output, { kind, input })
+          .catch((error: unknown) => output.fail(error));
+      } else {
+        const registered = new Map(pi.getAllTools().map((tool) => [tool.name, tool]));
+        const tools = getCurrentTools(input.messages).map((tool) => ({
           ...registered.get(tool.name),
           ...tool,
           parameters: { ...tool.parameters },
-        })),
-      );
-    }),
-  );
-}
-
-function createChappieProvider(
-  start: (output: Output, input: TranscriptContext, options?: StreamOptions) => Promise<void>,
-) {
-  const stream = (model: Model<Api>, context: TranscriptContext, options?: StreamOptions) => {
-    const native = createAssistantMessageEventStream();
-    const message = createMessage<AssistantMessage["stopReason"]>(model, "pending");
-    const output = new ProviderOutput(message, native, options?.signal);
-    if (!output.closed) {
-      queueMicrotask(() => {
-        void start(output, context, options).catch((error: unknown) => output.fail(error));
-      });
-    }
-    return native;
-  };
-
-  return createProvider({
-    id: "chappie",
-    name: "Chappie",
-    auth: {
-      apiKey: {
-        name: "Local Chappie",
-        async resolve() {
-          return { auth: { headers: {} }, source: "local" };
-        },
-      },
+        }));
+        void session.start(output, tools).catch((error: unknown) => output.fail(error));
+      }
+      return stream;
     },
-    models: [
-      {
-        id: "remote",
-        name: "Remote",
-        api: "chappie",
-        provider: "chappie",
-        baseUrl: "",
-        reasoning: false,
-        input: ["text", "image"],
-        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-        contextWindow: 1_000_000_000,
-        maxTokens: 1_000_000_000,
-      },
-    ],
-    api: { stream, streamSimple: stream },
   });
 }

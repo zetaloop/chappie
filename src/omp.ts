@@ -19,13 +19,13 @@ import mime from "mime";
 import * as z from "zod";
 
 import { branchActivity, hasContent } from "./activity.ts";
-import { getDirectory, readConfig } from "./config.ts";
+import { readConfig } from "./config.ts";
 import { historyText } from "./history.ts";
 import type { Content, Host } from "./host.ts";
-import { ipcEndpoint, type SessionInput } from "./ipc.ts";
+import type { SessionInput } from "./ipc.ts";
 import { localTools } from "./local.ts";
 import { resultRows, toolHeading } from "./presentation.ts";
-import { createMessage, ProviderOutput } from "./provider.ts";
+import { createMessage, providerConfig, ProviderOutput } from "./provider.ts";
 import { Session } from "./session.ts";
 
 function invocation(name: string, args: unknown, expanded: boolean, details?: unknown) {
@@ -282,20 +282,7 @@ export default async function chappie(omp: ExtensionAPI): Promise<void> {
     });
   }
   const provider: ProviderConfig = {
-    api: "chappie",
-    baseUrl: config.connect ?? ipcEndpoint(getDirectory()),
-    apiKey: "chappie",
-    models: [
-      {
-        id: "remote",
-        name: "Remote",
-        reasoning: false,
-        input: ["text", "image"],
-        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-        contextWindow: 1_000_000_000,
-        maxTokens: 1_000_000_000,
-      },
-    ],
+    ...providerConfig(config),
     streamSimple(model, context, options) {
       const stream = createAssistantMessageEventStream();
       // OMP snapshots the provider message before dispatching tools.

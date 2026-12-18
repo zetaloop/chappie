@@ -1,4 +1,25 @@
+import { type Config, getDirectory } from "./config.ts";
 import type { AssistantMessage, TextContent, ToolCall } from "./host.ts";
+import { ipcEndpoint } from "./ipc.ts";
+
+export function providerConfig(config: Config) {
+  return {
+    api: "chappie",
+    baseUrl: config.connect ?? ipcEndpoint(getDirectory()),
+    apiKey: "chappie",
+    models: [
+      {
+        id: "remote",
+        name: "Remote",
+        reasoning: false,
+        input: ["text", "image"] as ("text" | "image")[],
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        contextWindow: 1_000_000_000,
+        maxTokens: 1_000_000_000,
+      },
+    ],
+  };
+}
 
 export interface StreamMessage extends AssistantMessage {
   stopReason: string;
