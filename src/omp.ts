@@ -3,7 +3,7 @@ import { access } from "node:fs/promises";
 import { hostname } from "node:os";
 import { resolve } from "node:path";
 
-import type { AssistantMessage, UserMessage } from "@oh-my-pi/pi-ai";
+import type { AssistantMessage, UserContentBlock } from "@oh-my-pi/pi-ai";
 import { createAssistantMessageEventStream } from "@oh-my-pi/pi-ai/utils/event-stream";
 import { toolWireSchema } from "@oh-my-pi/pi-ai/utils/schema/wire";
 import type {
@@ -12,14 +12,16 @@ import type {
   ProviderConfig,
 } from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
 import type { SessionManager } from "@oh-my-pi/pi-coding-agent/session/session-manager";
+import { resolveSessionMediaPath } from "@oh-my-pi/pi-coding-agent/utils/media-file";
 import { jsx } from "@oh-my-pi/pi-tui";
 import { getAgentDir } from "@oh-my-pi/pi-utils";
+import mime from "mime";
 import * as z from "zod";
 
 import { branchActivity, hasContent } from "./activity.ts";
 import { getDirectory, readConfig } from "./config.ts";
 import { historyText } from "./history.ts";
-import type { Host } from "./host.ts";
+import type { Content, Host } from "./host.ts";
 import { ipcEndpoint, type SessionInput } from "./ipc.ts";
 import { localTools } from "./local.ts";
 import { resultRows, toolHeading } from "./presentation.ts";
@@ -52,6 +54,23 @@ export default async function chappie(omp: ExtensionAPI): Promise<void> {
     if (!context) throw new Error("Session has not started");
     return context;
   };
+  function content(blocks: UserContentBlock[]): Content[] {
+    const store = current().sessionManager;
+    return blocks.flatMap((block): Content[] => {
+      if (block.type === "text" || block.type === "image") return [block];
+      let path = block.sourcePath && resolveSessionMediaPath(block.sourcePath, store);
+      if (block.type === "audio" && !path) {
+        path = store.putBlobSync(Buffer.from(block.data, "base64"), {
+          extension: mime.getExtension(block.mimeType) ?? "bin",
+        }).displayPath;
+      }
+      const file = { path: path ?? block.sourcePath, mime: block.mimeType };
+      return [
+        { type: "text", text: JSON.stringify({ file }) },
+        ...(block.type === "video" && block.preview ? [block.preview] : []),
+      ];
+    });
+  }
   const host: Host = {
     describe() {
       const ctx = current();
@@ -109,8 +128,16 @@ export default async function chappie(omp: ExtensionAPI): Promise<void> {
           entry.message.attribution === "agent"
         )
           continue;
-        const message = entry.message as UserMessage;
-        inputs.push({ id: entry.id, sessionId: store.getSessionId(), message });
+        const message = entry.message;
+        inputs.push({
+          id: entry.id,
+          sessionId: store.getSessionId(),
+          message: {
+            ...message,
+            content:
+              typeof message.content === "string" ? message.content : content(message.content),
+          },
+        });
       }
       return inputs;
     },
@@ -178,7 +205,14 @@ export default async function chappie(omp: ExtensionAPI): Promise<void> {
   });
   omp.on("turn_end", (event, ctx) => {
     context = ctx;
-    session.complete(event.message, event.toolResults);
+    if (!host.active()) return;
+    session.complete(
+      event.message,
+      event.toolResults.map((result) => ({
+        ...result,
+        content: content(result.content),
+      })),
+    );
   });
   omp.on("agent_end", async (_event, ctx) => {
     context = ctx;
