@@ -64,7 +64,7 @@ export class Session {
   #idleTimer: NodeJS.Timeout | undefined;
   #active: ActiveRequest | undefined;
   #nextRequestId = 1;
-  #starting = false;
+  #waking: AbortController | undefined;
   #sessionId: string | undefined;
   #flushing = Promise.resolve();
   #provider: boolean | undefined;
@@ -202,12 +202,13 @@ export class Session {
       return await completion.promise;
     } finally {
       this.#ready.delete(completion);
+      if (!this.#ready.size && !this.#queue.length) this.#endWake();
     }
   }
 
   async settled(error?: Error | string): Promise<void> {
-    const starting = this.#starting;
-    this.#starting = false;
+    const starting = this.#waking;
+    this.#endWake();
     const reason =
       error instanceof Error
         ? error.message
@@ -218,8 +219,7 @@ export class Session {
       active.completed = true;
       active.error = reason;
     } else if (!active && starting) {
-      const request = this.#queue.shift();
-      if (request) await this.#sendError(request.id, reason);
+      await Promise.all(this.#queue.splice(0).map(({ id }) => this.#sendError(id, reason)));
       this.#refreshStatus();
     }
     this.#collectInputs();
@@ -265,7 +265,7 @@ export class Session {
       throw new Error("Chappie already has an active provider request");
     }
 
-    this.#starting = false;
+    this.#endWake();
     this.#primary = { output, tools };
     for (const pending of this.#ready) pending.resolve(tools);
     try {
@@ -291,7 +291,7 @@ export class Session {
       throw new Error("Chappie is not active for this session");
     if (output.closed) return;
     const id = randomUUID();
-    this.#starting = false;
+    this.#endWake();
     this.#generations.set(id, { output, request });
     for (const pending of this.#ready) pending.resolve([]);
     try {
@@ -432,7 +432,7 @@ export class Session {
     this.#primary = undefined;
     this.#active = undefined;
     this.#queue.length = 0;
-    this.#starting = false;
+    this.#endWake();
     this.#rejectReady(error);
   }
 
@@ -500,7 +500,7 @@ export class Session {
           for (const { output } of this.#generations.values()) output.fail(error);
           this.#active = undefined;
           this.#queue.length = 0;
-          this.#starting = false;
+          this.#endWake();
         },
         onStatus: () => this.#refreshStatus(),
         onActivity: () => this.#refreshStatus(),
@@ -705,6 +705,7 @@ export class Session {
         );
         if (queued !== -1) {
           this.#queue.splice(queued, 1);
+          if (!this.#ready.size && !this.#queue.length) this.#endWake();
           this.#refreshStatus();
           break;
         }
@@ -875,9 +876,14 @@ export class Session {
     }
   }
 
+  #endWake(): void {
+    this.#waking?.abort();
+    this.#waking = undefined;
+  }
+
   #wake(): void {
     if (
-      this.#starting ||
+      this.#waking ||
       this.#generations.size ||
       this.#primary ||
       this.#active ||
@@ -885,18 +891,16 @@ export class Session {
       !this.#host?.isIdle()
     )
       return;
-    this.#starting = true;
+    const controller = new AbortController();
+    this.#waking = controller;
     void Promise.resolve()
       .then(() => {
-        if (this.#starting && this.#host?.active()) return this.#host.wake();
+        if (!controller.signal.aborted && this.#host?.active())
+          return this.#host.wake(controller.signal);
       })
-      .catch(async (error: unknown) => {
-        this.#starting = false;
-        this.#rejectReady(error);
-        const request = this.#queue.shift();
-        if (request)
-          await this.#sendError(request.id, error instanceof Error ? error.message : String(error));
-        this.#refreshStatus();
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted)
+          return this.settled(error instanceof Error ? error : String(error));
       });
   }
 

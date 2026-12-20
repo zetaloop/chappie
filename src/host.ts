@@ -85,7 +85,7 @@ export interface Host {
   history(signal: AbortSignal): Promise<string>;
   inputs(): SessionInput[];
   resetInputs(): void;
-  wake(): void | Promise<void>;
+  wake(signal: AbortSignal): void | Promise<void>;
   abort(): void | Promise<void>;
   status?(label: ConnectionLabel | undefined): void;
   notify?(message: string, type: "info" | "warning" | "error", activity: Activity): void;
