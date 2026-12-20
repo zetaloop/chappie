@@ -1,26 +1,28 @@
 # Chappie
 
-Use ChatGPT or another MCP client to work through Pi, Oh My Pi, OpenCode, Codex, DeepSeek Harness, or Claude Code: edit projects, run commands, and exchange files and images. Agent sessions can also work with each other, on the same computer or across devices.
+Control your coding agents from ChatGPT, Gemini, or another agent. Follow the conversation, watch commands run, and see file changes in the agent's own interface.
 
 ## Setup
 
-Install Chappie in each participating agent:
-
-| Agent                                                               | Install                                              |
-| ------------------------------------------------------------------- | ---------------------------------------------------- |
-| [Pi](https://github.com/earendil-works/pi)                          | `pi install npm:@zetaloop/chappie`                   |
-| [Oh My Pi](https://github.com/can1357/oh-my-pi)                     | `omp plugin install @zetaloop/chappie`               |
-| [OpenCode](https://github.com/anomalyco/opencode)                   | `opencode plugin add @zetaloop/chappie`              |
-| [Codex](https://github.com/openai/codex)                            | [Plugin and provider setup](docs/setup.md#codex)     |
-| [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) | `dsh plugin --profile desktop add @zetaloop/chappie` |
-| [Antigravity](https://antigravity.google/)                          | [Desktop and CLI setup](docs/setup.md#antigravity)   |
-| [Claude Code](https://code.claude.com/)                             | [Plugin and model setup](docs/setup.md#claude-code)  |
-
-Install the broker on one device:
+On the computer that will run the broker, install Chappie with Node.js 26 or later:
 
 ```sh
 pnpm add -g @zetaloop/chappie --config.minimum-release-age=0
 ```
+
+Install the plugin in each agent you want to use:
+
+| Agent                                                               | Install                                             |
+| ------------------------------------------------------------------- | --------------------------------------------------- |
+| [Pi](https://github.com/earendil-works/pi)                          | `pi install npm:@zetaloop/chappie`                  |
+| [Oh My Pi](https://github.com/can1357/oh-my-pi)                     | `omp plugin install @zetaloop/chappie`              |
+| [OpenCode](https://github.com/anomalyco/opencode)                   | `opencode plugin add @zetaloop/chappie`             |
+| [Codex](https://github.com/openai/codex)                            | [Plugin and provider setup](docs/setup.md#codex)    |
+| [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) | [Desktop setup](docs/setup.md#deepseek-harness)     |
+| [Antigravity](https://antigravity.google/)                          | [Control other agents](docs/setup.md#antigravity)   |
+| [Claude Code](https://code.claude.com/)                             | [Plugin and model setup](docs/setup.md#claude-code) |
+
+Open your project in the agent you want to control and select Chappie's **Remote** model. You can also ask your assistant to start a new session in a directory on any [connected device](docs/setup.md#multiple-devices).
 
 ## With ChatGPT
 
@@ -33,32 +35,34 @@ mcp:
       command: chappie
 ```
 
-Add the tunnel as a developer-mode app in ChatGPT. Open a project in the agent with Chappie's Remote model selected, then tell ChatGPT which project or session to use and what to do:
+Add the tunnel as an app in ChatGPT's developer mode. Then try:
 
-> Use \@Chappie to review the recent changes in the website project.
+> Use \@Chappie to review the latest changes in my Pi session named Website and find out why the build failed.
 
-Tool activity and assistant messages appear in the agent's interface. Messages entered there reach ChatGPT with later tool results. Attach files in ChatGPT for the agent to use, or ask for generated files to be sent back.
+You can send files in either direction. Attach a screenshot in ChatGPT, for example, or ask for a copy of the build log.
 
-To continue from another chat or branch, ask ChatGPT to reconnect to the same agent session.
+Messages you type in the agent reach ChatGPT with the next tool results. To continue from another chat or branch, ask ChatGPT to reconnect to the same agent session.
 
-To start fresh, ask for a new session in a directory on a connected device. Chappie opens it in the selected agent with the Remote model.
+## With Gemini
 
-## With other MCP clients
+[Enable Streamable HTTP](docs/setup.md#streamable-http) on the broker and add the HTTPS endpoint as a [custom app in Gemini](https://support.google.com/gemini/answer/17209137). You can share the broker that otunnel runs for ChatGPT.
 
-For a local stdio client, use `chappie` as the server command. To share the broker already running through otunnel, [enable Streamable HTTP](docs/setup.md#streamable-http) and connect the client to your `/mcp` endpoint.
-
-In Gemini, add the HTTPS endpoint as a [custom app](https://support.google.com/gemini/answer/17209137). Select `@Chappie` in the first message of a new chat.
+In a new chat, select `@Chappie` in your first message.
 
 ## Between agents
 
-An agent using its usual model can work through another agent session. For example, an assistant on macOS can run a build in a Windows session and retrieve the output files.
+Agents can work together on one computer or [across devices](docs/setup.md#multiple-devices). Here's how to run a Windows build from your Mac.
 
-Start `chappie` in a terminal, or use the broker already running through otunnel. On the controlling agent's device, enable local tools in `~/.chappie/config.json`:
+Start `chappie` in a terminal if the broker isn't already running. On the Mac, enable local tools in `~/.chappie/config.json` before starting your agent:
 
 ```json
 { "localTools": true }
 ```
 
-Use the usual model in the controlling session and Chappie's Remote model in the target session. Ask the controlling assistant to find that session and work on its project.
+Select **Remote** in the Windows session. On your Mac, keep your usual model and ask:
 
-See [setup and configuration](docs/setup.md) for device connections and agent-specific settings, and the [tool guide](docs/tools.md) for the available operations and their parameters.
+> Use the Pi session named Atlas on my Windows PC to build the release executable and copy it to `dist/` on this Mac.
+
+## Other MCP clients
+
+Use `chappie` as the stdio server command, or connect to an existing broker over [Streamable HTTP](docs/setup.md#streamable-http). See the [tool guide](docs/tools.md) for examples.

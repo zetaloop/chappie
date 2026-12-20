@@ -1,6 +1,6 @@
 # Setup and configuration
 
-The `chappie` command runs the broker and MCP server. When `connect` is configured, it runs as a client of that broker instead. Agent plugins also connect from their own devices.
+Run `chappie` on one computer to start the broker. A local MCP client or [otunnel](https://github.com/zetaloop/otunnel) can start it for you over stdio. On [other devices](#multiple-devices), set `connect` to the broker's address.
 
 ## Antigravity
 
@@ -11,7 +11,7 @@ pnpm add -g @zetaloop/chappie --config.minimum-release-age=0
 agy plugin install https://github.com/zetaloop/chappie
 ```
 
-Desktop and the CLI share the plugin and run the `chappie` on your PATH. Update Chappie with your package manager and enable [`localTools`](#configuration) to work through other agents.
+Enable [`localTools`](#configuration) to control other agents from Antigravity. Desktop and the CLI share the plugin. Both run `chappie` from your `PATH`, so you can update it with your package manager.
 
 ## Claude Code
 
@@ -31,11 +31,11 @@ Add Remote to the model picker in `~/.claude/settings.json`:
 }
 ```
 
-In an existing Claude Code terminal, open `/model` and press `s` on **Remote** to select it for this session. Select the usual model to take over the same conversation again.
+In Claude Code, open `/model`, highlight **Remote**, and press `s` to select it for this session only. Switch back to your preferred model to continue the same conversation locally.
 
 ## Codex
 
-On the Codex device, install Chappie, create its model catalog, and add the plugin:
+On the computer running Codex, install Chappie and its plugin. Codex uses `npm` to download the plugin.
 
 ```sh
 pnpm add -g @zetaloop/chappie --config.minimum-release-age=0
@@ -44,7 +44,9 @@ codex plugin marketplace add zetaloop/chappie
 codex plugin add chappie@chappie
 ```
 
-For use with an ordinary model, enable [`localTools`](#configuration). To let connected assistants launch Remote sessions, add Chappie's provider to `~/.codex/config.toml` or `$CODEX_HOME/config.toml`:
+To control other agents from Codex, enable [`localTools`](#configuration).
+
+To let another assistant start a Remote session in Codex, add Chappie's provider to `~/.codex/config.toml` or `$CODEX_HOME/config.toml`:
 
 ```toml
 [model_providers.chappie]
@@ -52,7 +54,7 @@ name = "Chappie"
 base_url = "http://127.0.0.1:24275/v1"
 ```
 
-To use Remote by default in Codex, also add these settings at the top of the file:
+To make Remote the default for new Codex conversations, also add these settings at the top of the file:
 
 ```toml
 model_provider = "chappie"
@@ -60,13 +62,11 @@ model = "remote"
 model_catalog_json = "~/.chappie/codex.json"
 ```
 
-Restart the Codex app after changing its provider configuration. The plugin starts the local provider service and refreshes the model catalog.
+Restart the Codex app after changing the provider settings. Existing conversations keep their original provider. Open a Chappie conversation or send the first message in a new one to make it available for remote control.
 
-Open an existing Chappie conversation or send the first message in a new one. Existing conversations use their saved provider.
+The first remote request in an idle conversation can take about 10 seconds. If you stop a turn in the app, send a message there to resume remote work. Cancelling a remote request doesn't stop a command already running in the app.
 
-The Codex app checks its queue every 10 seconds, so starting a remote turn can take a few seconds. If you stop a turn in the app, send a message there to resume remote work. Cancelling a remote request doesn't stop a command already running in the app.
-
-To start new conversations with an ordinary model, restore its model, provider, and catalog settings, then restart the app.
+To switch back, restore your previous `model_provider`, `model`, and `model_catalog_json` settings and restart the app.
 
 ### Codex service
 
@@ -77,7 +77,13 @@ To start new conversations with an ordinary model, restore its model, provider, 
 
 ## DeepSeek Harness
 
-Open Desktop once to initialize its profile, then quit the app and run `dsh plugin --profile desktop add @zetaloop/chappie`. Reopen Desktop and select **Remote** under **Chappie**.
+Open Desktop once to create its profile, then quit the app and run:
+
+```sh
+dsh plugin --profile desktop add @zetaloop/chappie
+```
+
+Reopen Desktop and select **Remote** under **Chappie**.
 
 ## OpenCode
 
@@ -85,21 +91,19 @@ Chappie discovers OpenCode's local background service automatically. For a stand
 
 ## Configuration
 
-Settings live in `~/.chappie/config.json` and are read at startup.
-
-Agent plugins provide `transfer` in every session. Enable `localTools` for the complete [local tool set](tools.md#local-tools).
+The broker and plugins read `~/.chappie/config.json` at startup.
 
 | Setting               | Default      | Used by       | Purpose                                                                                |
 | --------------------- | ------------ | ------------- | -------------------------------------------------------------------------------------- |
 | `listen`              | `false`      | Broker        | Accept TCP connections; `true` uses port `24274`, or supply a port number.             |
 | `http`                | `false`      | Broker        | Serve [Streamable HTTP](#streamable-http) alongside stdio.                             |
 | `connect`             | Local socket | Clients       | Broker hostname, optionally followed by `:port`.                                       |
-| `localTools`          | `false`      | Agent plugins | Enable collaboration tools.                                                            |
+| `localTools`          | `false`      | Agent plugins | Add [tools for controlling other sessions](tools.md#local-tools) alongside `transfer`. |
 | `idleReminderMinutes` | `10`         | Agent plugins | Minutes to wait for the next remote action before showing a reminder; `0` disables it. |
 
 ### Streamable HTTP
 
-Set `"http": true` in `~/.chappie/config.json` and restart the broker. The MCP endpoint is `/mcp` on `~/.chappie/mcp.sock` (on Windows, the broker's named pipe with `-mcp` appended).
+Set `"http": true` in `~/.chappie/config.json` and start or restart the broker. The MCP endpoint is `/mcp` on `~/.chappie/mcp.sock` (on Windows, the broker's named pipe with `-mcp` appended).
 
 Anyone with access to this socket can run tools in connected workspaces. For remote access, use an authenticated HTTPS proxy. For example, configure [Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/concepts/routing/#supported-protocols) with a service such as `unix:/home/alex/.chappie/mcp.sock` and [Access token validation](https://developers.cloudflare.com/tunnel/reference/origin-parameters/#access). Enter `https://<hostname>/mcp` in the client.
 
@@ -109,7 +113,7 @@ For Gemini with [Cloudflare Access Managed OAuth](https://developers.cloudflare.
 
 ### Multiple devices
 
-On the broker's device:
+On the computer running the broker, enable TCP connections on a trusted network:
 
 ```json
 { "listen": true }
@@ -121,12 +125,14 @@ On each other device:
 { "connect": "<broker>.local" }
 ```
 
-Connected agents can discover Remote sessions and transfer files across devices.
+### Connection status
 
-Run `chappie` with `connect` configured to keep a device available independently of its agents.
+Pi, Oh My Pi, and OpenCode show `chp:ok` for a local socket or named pipe and `chp:lo` for a TCP connection. `chp:..` means connecting and `chp:xx` means disconnected.
+
+During a request, an arrow replaces the last letter. `↑` marks requests the agent sends, `↓` marks requests it receives, and `↕` means both are happening at once.
 
 ### Starting sessions
 
-A connected agent plugin makes its device available for starting sessions, including while using an ordinary model.
+A connected plugin lets you start new sessions on that device, even when the agent is using its usual model. On a device with `connect` configured, run `chappie` to keep it available when all agents are closed.
 
-DeepSeek Harness opens new sessions in Desktop. Terminal agents open in the device's logged-in desktop and require `xdg-terminal-exec` on Linux.
+DeepSeek Harness opens the session in Desktop. Other agents open in a new terminal on the user's desktop. On Linux, this requires `xdg-terminal-exec`.

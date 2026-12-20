@@ -15,9 +15,14 @@ const { values, positionals } = parseArgs({
 const usage = "Usage: chappie [antigravity | codex [setup]]";
 
 if (values.help) {
-  console.log(
-    `${usage}\n\nRun the broker and MCP server, or connect as a client when connect is configured.\nThe antigravity and codex commands run their respective plugins.\nUse codex setup to write the model catalog to ~/.chappie/codex.json.`,
-  );
+  console.log(`${usage}
+
+Run the broker and MCP server.
+With "connect" set in ~/.chappie/config.json, join that broker instead.
+
+  antigravity  Run the Antigravity plugin
+  codex        Run the Codex plugin
+  codex setup  Write the model catalog to ~/.chappie/codex.json`);
 } else if (values.version) {
   console.log(packageJson.version);
 } else {
