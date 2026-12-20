@@ -1,8 +1,14 @@
 {
   "name": "chappie",
+  "interface": { "displayName": "Chappie" },
   "plugins": [
     {
       "name": "chappie",
+      "category": "Developer Tools",
+      "interface": {
+        "displayName": "Chappie",
+        "shortDescription": "Control Codex from another assistant, or use Codex to run tools in other agent sessions."
+      },
       "source": { "source": "npm", "package": "@zetaloop/chappie" }
     }
   ]

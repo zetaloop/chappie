@@ -1,11 +1,19 @@
 {
   "name": "@zetaloop/chappie",
   "version": "1.2.0",
-  "description": "Connect ChatGPT and coding agents across devices",
+  "description": "Control your coding agents from ChatGPT, Gemini, or another agent.",
   "keywords": [
+    "antigravity",
     "chatgpt",
+    "claude-code",
+    "codex",
+    "deepseek-harness",
+    "gemini",
     "mcp",
-    "pi-package"
+    "oh-my-pi",
+    "opencode",
+    "pi-package",
+    "remote-control"
   ],
   "license": "MIT",
   "author": "zetaloop",

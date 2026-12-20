@@ -3,7 +3,7 @@
     {
       "slug": "remote",
       "display_name": "Remote",
-      "description": "Responses from ChatGPT or another agent",
+      "description": "Let another assistant control this session.",
       "model_messages": { "instructions_template": "" },
       "supported_reasoning_levels": [],
       "shell_type": "unified_exec",

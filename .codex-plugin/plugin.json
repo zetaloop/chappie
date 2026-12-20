@@ -1,6 +1,6 @@
 {
   "name": "chappie",
-  "description": "Connect ChatGPT and local agents across devices",
+  "description": "Control Codex from another assistant, or use Codex to run tools in other agent sessions.",
   "mcpServers": {
     "chappie": {
       "command": "node",
