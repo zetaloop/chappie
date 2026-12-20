@@ -62,7 +62,9 @@ model_catalog_json = "~/.chappie/codex.json"
 
 Restart the Codex app after changing its provider configuration. The plugin starts the local provider service and refreshes the model catalog.
 
-Start a new conversation or open an existing Chappie conversation to make it available to connected assistants. Existing conversations use their saved provider.
+Open an existing Chappie conversation or send the first message in a new one. Existing conversations use their saved provider.
+
+The Codex app checks its queue every 10 seconds, so starting a remote turn can take a few seconds. If you stop a turn in the app, send a message there to resume remote work. Cancelling a remote request doesn't stop a command already running in the app.
 
 To start new conversations with an ordinary model, restore its model, provider, and catalog settings, then restart the app.
 

@@ -1,14 +1,16 @@
-import { access, readFile, realpath } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { existsSync, watch } from "node:fs";
+import { access, mkdir, readFile, realpath } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { homedir, hostname } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import mime from "mime";
 
 import { hasContent } from "./activity.ts";
 import { AppServer, type RpcMessage } from "./appserver.ts";
 import { type Config, readConfig } from "./config.ts";
-import { Desktop, type DesktopMessage } from "./desktop.ts";
 import { historyText } from "./history.ts";
 import type { Content, Environment, Host, Output, ToolResultMessage } from "./host.ts";
 import type { SessionInput } from "./ipc.ts";
@@ -19,9 +21,11 @@ import {
   responseContent,
   responseTools,
 } from "./responses.ts";
+import { openThreads, turnEvents } from "./rollout.ts";
 import { Session } from "./session.ts";
 
 const codexHome = await realpath(process.env.CODEX_HOME ?? join(homedir(), ".codex"));
+const directory = join(codexHome, "thread-writer-locks");
 
 interface RequestMetadata {
   request_kind?: string;
@@ -32,6 +36,9 @@ interface RequestMetadata {
 interface Thread {
   id: string;
   preview?: string;
+  path?: string | null;
+  threadSource?: string | null;
+  source?: string | { subAgent?: unknown };
   cwd: string;
   name: string | null;
   model: string | null;
@@ -48,8 +55,7 @@ interface Item extends Timing {
   id: string;
   type: string;
   content?: Record<string, unknown>[];
-  input?: Record<string, unknown>[];
-  serverUserMessageId?: string | null;
+  clientId?: string | null;
   contentItems?: Record<string, unknown>[] | null;
   path?: string;
   success?: boolean | null;
@@ -70,6 +76,7 @@ interface Turn {
   id: string;
   status: string;
   items: Item[];
+  completedAt?: number | null;
   error?: { message: string } | null;
 }
 
@@ -106,49 +113,12 @@ async function* loaded(connection: AppServer): AsyncGenerator<string> {
   } while (cursor);
 }
 
-interface DesktopTurn {
-  turnId: string | null;
-  itemTimingsById?: Record<string, Timing>;
-  status: string;
-  items: Item[];
-  error?: Turn["error"];
-}
-
-interface Snapshot {
-  id: string;
-  cwd: string;
-  title: string | null;
-  latestModel: string;
-  modelProvider: string;
-  latestThreadSettings?: { model: string; modelProvider: string; cwd: string };
-  threadRuntimeStatus?: Thread["status"];
-  turns: DesktopTurn[];
-  turnHistory?: {
-    kind: "canonical";
-    history: {
-      entitiesByKey: Record<string, DesktopTurn>;
-      islands: { entries: { value: string }[] }[];
-    };
-  };
-}
-
-interface Patch {
-  op: string;
-  path: (string | number)[];
-  value?: unknown;
-}
-
-type Connection = AppServer | { desktop: Desktop; owner: string };
-
-function turnActivity(items: Item[], timings?: Record<string, Timing>) {
+function turnActivity(items: Item[]) {
   let latest = 0;
   for (const item of items) {
     switch (item.type) {
       case "userMessage":
         if (!hasContent(item.content)) continue;
-        break;
-      case "steeringUserMessage":
-        if (!item.serverUserMessageId || !hasContent(item.input)) continue;
         break;
       case "agentMessage":
         if (!item.text) continue;
@@ -166,53 +136,61 @@ function turnActivity(items: Item[], timings?: Record<string, Timing>) {
       default:
         continue;
     }
-    const time = timings?.[item.id] ?? item;
-    latest = Math.max(latest, time.completedAtMs ?? time.startedAtMs ?? 0);
+    latest = Math.max(latest, item.completedAtMs ?? item.startedAtMs ?? 0);
   }
   return latest || undefined;
-}
-
-function desktopThread(snapshot: Snapshot): Thread {
-  return {
-    id: snapshot.id,
-    cwd: snapshot.latestThreadSettings?.cwd ?? snapshot.cwd,
-    name: snapshot.title,
-    model: snapshot.latestThreadSettings?.model ?? snapshot.latestModel,
-    modelProvider: snapshot.latestThreadSettings?.modelProvider ?? snapshot.modelProvider,
-    status: snapshot.threadRuntimeStatus ?? { type: "idle" },
-  };
-}
-
-function desktopTurns(snapshot: Snapshot): { key: string | number; turn: DesktopTurn }[] {
-  const history = snapshot.turnHistory?.history;
-  return history
-    ? history.islands.flatMap((island) =>
-        island.entries.map(({ value }) => ({
-          key: value,
-          turn: history.entitiesByKey[value] as DesktopTurn,
-        })),
-      )
-    : snapshot.turns.map((turn, key) => ({ key, turn }));
 }
 
 class CodexSession implements Host {
   readonly session: Session;
   readonly tools;
-  readonly connection: Connection;
+  readonly connection: AppServer;
+  readonly direct: boolean;
+  readonly #writers: () => Promise<Set<string>>;
+  readonly #watch = new AbortController();
   readonly #inputs = new Map<string, SessionInput>();
   readonly #seenInputs = new Set<string>();
   readonly #results = new Map<string, Item>();
   #attached = false;
-  #desktopTurn: string | number | undefined;
+  #wake: { id: string; signal: AbortSignal } | undefined;
+  #queued = Promise.resolve();
   thread: Thread;
   turn: string | undefined;
   output: Output | undefined;
 
-  constructor(thread: Thread, connection: Connection, config: Config) {
+  constructor(
+    thread: Thread,
+    connection: AppServer,
+    config: Config,
+    writers: () => Promise<Set<string>>,
+  ) {
     this.thread = thread;
     this.connection = connection;
+    this.#writers = writers;
+    this.direct = thread.status.type !== "notLoaded";
     this.session = new Session(this, config);
     this.tools = localTools(config);
+  }
+
+  async observe(path: string) {
+    for await (const event of turnEvents(path, this.#watch.signal)) {
+      if (event.type === "task_started") this.turn = event.turn_id;
+      else if (event.turn_id === this.turn) {
+        await this.settled({
+          id: event.turn_id,
+          status:
+            event.type === "turn_aborted" ? "interrupted" : event.error ? "failed" : "completed",
+          error: event.error ?? null,
+          items: [],
+        });
+      }
+    }
+  }
+
+  close() {
+    this.#watch.abort();
+    this.session.close();
+    return this.#queued;
   }
 
   describe() {
@@ -227,19 +205,20 @@ class CodexSession implements Host {
   }
 
   active(): boolean {
-    return this.thread.modelProvider === "chappie" && this.thread.status.type !== "notLoaded";
+    return (
+      this.thread.modelProvider === "chappie" &&
+      !this.#watch.signal.aborted &&
+      (this.direct ? this.thread.status.type !== "notLoaded" : Boolean(this.thread.path))
+    );
   }
 
   isIdle(): boolean {
+    if (!this.direct) return !this.turn;
     return this.thread.status.type === "idle" || this.thread.status.type === "systemError";
   }
 
   async environment(signal: AbortSignal): Promise<Environment> {
-    const request =
-      this.connection instanceof AppServer
-        ? this.connection.request.bind(this.connection)
-        : AppServer.query;
-    const result = await request<{
+    const result = await this.connection.request<{
       data: { skills: { name: string; description: string; path: string }[] }[];
     }>("skills/list", { cwds: [this.thread.cwd] }, signal);
     const path = join(codexHome, "AGENTS.md");
@@ -257,7 +236,6 @@ class CodexSession implements Host {
   }
 
   async lastActiveAt() {
-    if (!(this.connection instanceof AppServer)) return;
     let cursor: string | null = null;
     do {
       let page: Page<Turn>;
@@ -282,37 +260,23 @@ class CodexSession implements Host {
   }
 
   async history(signal: AbortSignal): Promise<string> {
-    if (this.connection instanceof AppServer) {
-      const turns: Turn[] = [];
-      let cursor: string | null = null;
-      do {
-        const page: Page<Turn> = await this.connection.request(
-          "thread/turns/list",
-          {
-            threadId: this.thread.id,
-            itemsView: "full",
-            sortDirection: "asc",
-            ...(cursor ? { cursor } : {}),
-          },
-          signal,
-        );
-        turns.push(...page.data);
-        cursor = page.nextCursor;
-      } while (cursor);
-      return historyText(turns);
-    }
-    const { desktop } = this.connection;
-    const { handledByClientId } = await desktop.request(
-      "thread-follower-load-complete-history",
-      { conversationId: this.thread.id },
-      1,
-      undefined,
-      300_000,
-    );
-    signal.throwIfAborted();
-    const snapshot = await desktop.snapshot<Snapshot>(this.thread.id, handledByClientId);
-    signal.throwIfAborted();
-    return historyText(desktopTurns(snapshot).map(({ turn }) => turn));
+    const turns: Turn[] = [];
+    let cursor: string | null = null;
+    do {
+      const page: Page<Turn> = await this.connection.request(
+        "thread/turns/list",
+        {
+          threadId: this.thread.id,
+          itemsView: "full",
+          sortDirection: "asc",
+          ...(cursor ? { cursor } : {}),
+        },
+        signal,
+      );
+      turns.push(...page.data);
+      cursor = page.nextCursor;
+    } while (cursor);
+    return historyText(turns);
   }
 
   inputs(): SessionInput[] {
@@ -325,44 +289,63 @@ class CodexSession implements Host {
     this.#inputs.clear();
   }
 
-  async wake(): Promise<void> {
-    if (!this.isIdle()) return;
-    this.thread.status = { type: "active" };
-    try {
-      const input = { threadId: this.thread.id, input: [] };
-      if (this.connection instanceof AppServer) {
-        const result = await this.connection.request<{ turn: Turn }>("turn/start", input);
-        this.turn = result.turn.id;
-      } else {
-        await this.connection.desktop.request(
-          "thread-follower-start-turn",
-          { conversationId: this.thread.id, turnStart: { request: input } },
-          2,
-        );
-      }
-    } catch (error) {
-      this.thread.status = { type: "idle" };
-      throw error;
+  async wake(signal: AbortSignal): Promise<void> {
+    const threadId = this.thread.id;
+    if (this.direct) {
+      const result = await this.connection.request<{ turn: Turn }>("turn/start", {
+        threadId,
+        input: [],
+      });
+      this.turn = result.turn.id;
+      return;
     }
+    const pending = this.#queued.then(() => this.#enqueue(signal));
+    this.#queued = pending.catch(() => {});
+    return pending;
+  }
+
+  async #enqueue(signal: AbortSignal) {
+    const threadId = this.thread.id;
+    const [ids, page] = await Promise.all([
+      this.#writers(),
+      this.connection.request<Page<Turn>>(
+        "thread/turns/list",
+        { threadId, limit: 1, itemsView: "notLoaded" },
+        signal,
+      ),
+    ]);
+    if (!ids.has(threadId)) throw new Error("This conversation is no longer open in Codex.");
+    // A different app-server also calls an unfinished turn interrupted, without an end time.
+    const last = page.data[0];
+    if (last?.status === "interrupted" && last.completedAt != null)
+      throw new Error(
+        "This conversation was stopped in Codex. Send a message in Codex to resume it.",
+      );
+    if (signal.aborted || this.turn) return;
+    const wake = { id: randomUUID(), signal };
+    this.#wake = wake;
+    const { queuedSubmission } = await this.connection.request<{
+      queuedSubmission: { id: string };
+    }>("thread/queue/add", {
+      threadId,
+      input: [{ type: "text", text: "" }],
+      clientUserMessageId: wake.id,
+    });
+    if (!signal.aborted) await once(signal, "abort");
+    if (this.#wake !== wake) return;
+    const { deleted } = await this.connection.request<{ deleted: boolean }>("thread/queue/delete", {
+      threadId,
+      queuedSubmissionId: queuedSubmission.id,
+    });
+    if (deleted) this.#wake = undefined;
   }
 
   async abort(): Promise<void> {
-    if (!this.turn) return;
-    if (this.connection instanceof AppServer)
+    if (this.direct && this.turn)
       await this.connection.request("turn/interrupt", {
         threadId: this.thread.id,
         turnId: this.turn,
       });
-    else
-      await this.connection.desktop.request(
-        "thread-follower-interrupt-turn",
-        {
-          conversationId: this.thread.id,
-          mode: "user-stop",
-          expectedTurnId: this.turn,
-        },
-        4,
-      );
   }
 
   async item(item: Item): Promise<void> {
@@ -371,13 +354,8 @@ class CodexSession implements Host {
       this.output?.message.content.some((call) => call.type === "toolCall" && call.id === item.id)
     )
       this.#results.set(item.id, item);
-    const id =
-      item.type === "userMessage"
-        ? item.id
-        : item.type === "steeringUserMessage"
-          ? item.serverUserMessageId
-          : undefined;
-    if (id && hasContent(item.content ?? item.input) && !this.#seenInputs.has(id)) {
+    const id = item.id;
+    if (item.type === "userMessage" && hasContent(item.content) && !this.#seenInputs.has(id)) {
       this.#seenInputs.add(id);
       this.session.touch(item.completedAtMs ?? item.startedAtMs ?? Date.now());
       this.#inputs.set(id, {
@@ -392,73 +370,6 @@ class CodexSession implements Host {
     }
   }
 
-  async snapshot(snapshot: Snapshot): Promise<void> {
-    Object.assign(this.thread, desktopThread(snapshot));
-    const turns = desktopTurns(snapshot);
-    const current =
-      turns.find(({ turn }) => turn.turnId === this.turn) ??
-      turns.findLast(({ turn }) => turn.status === "inProgress");
-    this.session.update();
-    for (const { turn } of turns.reverse()) {
-      const time = turnActivity(turn.items, turn.itemTimingsById);
-      if (time) {
-        this.session.touch(time);
-        break;
-      }
-    }
-    if (current) {
-      this.#desktopTurn = current.key;
-      if (current.turn.turnId) this.turn = current.turn.turnId;
-      for (const item of current.turn.items) await this.item(item);
-      if (current.turn.turnId && current.turn.status !== "inProgress")
-        await this.settled({
-          id: current.turn.turnId,
-          status: current.turn.status,
-          items: current.turn.items,
-          error: current.turn.error ?? null,
-        });
-    }
-  }
-
-  async patches(patches: Patch[]): Promise<void> {
-    if (this.connection instanceof AppServer) return;
-    let refresh = false;
-    for (const patch of patches) {
-      if (
-        [
-          "title",
-          "cwd",
-          "latestModel",
-          "modelProvider",
-          "latestThreadSettings",
-          "threadRuntimeStatus",
-        ].includes(String(patch.path[0]))
-      )
-        refresh = true;
-      const path =
-        patch.path[0] === "turnHistory" &&
-        patch.path[1] === "history" &&
-        patch.path[2] === "entitiesByKey"
-          ? patch.path.slice(3)
-          : patch.path[0] === "turns"
-            ? patch.path.slice(1)
-            : [];
-      if (path[0] !== this.#desktopTurn) continue;
-      if (path.length === 1 || path[1] === "status" || path[1] === "error" || path[1] === "turnId")
-        refresh = true;
-      if (path[1] === "items" && patch.op !== "remove") {
-        if (path.length === 2 && Array.isArray(patch.value))
-          for (const item of patch.value) await this.item(item as Item);
-        else if (path.length === 3 && patch.value && typeof patch.value === "object")
-          await this.item(patch.value as Item);
-      }
-    }
-    if (refresh)
-      await this.snapshot(
-        await this.connection.desktop.snapshot<Snapshot>(this.thread.id, this.connection.owner),
-      );
-  }
-
   async respond(
     request: ResponsesRequest,
     context: RequestMetadata | undefined,
@@ -466,29 +377,41 @@ class CodexSession implements Host {
     signal: AbortSignal,
   ): Promise<void> {
     if (context?.request_kind === "turn" && context.turn_id) this.turn = context.turn_id;
-    if (!this.#attached) {
-      if (this.connection instanceof AppServer) {
-        // A new thread is materialized before its first provider request.
-        const result = await this.connection.request<{
-          thread: Thread;
-        }>("thread/resume", {
-          threadId: this.thread.id,
-          excludeTurns: true,
-        });
-        this.thread = result.thread;
-        const page = await this.connection.request<Page<Turn>>("thread/turns/list", {
+    if (this.direct && !this.#attached) {
+      // A new thread is materialized before its first provider request.
+      const result = await this.connection.request<{ thread: Thread }>("thread/resume", {
+        threadId: this.thread.id,
+        excludeTurns: true,
+      });
+      this.thread = result.thread;
+    }
+    if (!this.direct || !this.#attached) {
+      const {
+        data: [turn],
+      } = await this.connection.request<Page<Turn>>(
+        "thread/turns/list",
+        {
           threadId: this.thread.id,
           limit: 1,
           itemsView: "full",
-        });
-        for (const turn of page.data) {
-          if (turn.status === "inProgress") this.turn = turn.id;
-          for (const item of turn.items) await this.item(item);
+        },
+        signal,
+      );
+      if (turn && (this.turn ? turn.id === this.turn : turn.status === "inProgress")) {
+        this.turn = turn.id;
+        for (const item of turn.items) {
+          if (this.#wake && item.clientId === this.#wake.id) {
+            const cancelled = this.#wake.signal.aborted;
+            this.#wake = undefined;
+            if (cancelled) {
+              const output = new ResponsesOutput(request, [], response, signal);
+              output.begin();
+              output.done();
+              return;
+            }
+          }
+          await this.item(item);
         }
-      } else {
-        await this.snapshot(
-          await this.connection.desktop.snapshot<Snapshot>(this.thread.id, this.connection.owner),
-        );
       }
       this.#attached = true;
     }
@@ -593,7 +516,6 @@ class CodexSession implements Host {
     }
     this.#results.clear();
     this.#seenInputs.clear();
-    this.#desktopTurn = undefined;
     await this.session.settled(turn.error ? new Error(turn.error.message) : undefined);
   }
 }
@@ -632,11 +554,10 @@ async function image(path: string): Promise<Content> {
 async function itemContent(item: Item): Promise<Content[]> {
   let content: Content[];
   switch (item.type) {
-    case "steeringUserMessage":
     case "userMessage":
       content = (
         await Promise.all(
-          (item.content ?? item.input ?? []).map(async (block): Promise<Content[]> => {
+          (item.content ?? []).map(async (block): Promise<Content[]> => {
             if (block.type === "text" && typeof block.text === "string")
               return [{ type: "text", text: block.text }];
             if (block.type === "localImage" && typeof block.path === "string")
@@ -681,244 +602,163 @@ export async function serveCodex(): Promise<void> {
   const config = await readConfig();
   const appServer = config.codex?.appServer ?? "unix://";
   const sessions = new Map<string, CodexSession>();
-  const loading = new Map<string, Promise<CodexSession>>();
-  const clients = new Set<ServerResponse>();
+  const clients = new Map<ServerResponse, number>();
   const stopped = Promise.withResolvers<void>();
   const stop = (): void => stopped.resolve();
-  const events = { rpc: Promise.resolve(), desktop: Promise.resolve() };
   let rpc: AppServer | undefined;
-  let desktop: Desktop | undefined;
-  let rpcConnecting: Promise<AppServer | undefined> | undefined;
-  let desktopConnecting: Promise<Desktop | undefined> | undefined;
-  function register(thread: Thread, connection: Connection): CodexSession {
+  let connecting: Promise<void> | undefined;
+  let reader: AppServer | undefined;
+  let starting: Promise<void> | undefined;
+  let events = Promise.resolve();
+  let scanning = Promise.resolve();
+  function remove(id: string) {
+    void sessions.get(id)?.close();
+    sessions.delete(id);
+  }
+  function register(thread: Thread, connection: AppServer): CodexSession {
     let state = sessions.get(thread.id);
-    if (state && state.connection !== connection) {
-      if (
-        state.connection instanceof AppServer ||
-        connection instanceof AppServer ||
-        state.connection.desktop !== connection.desktop
-      ) {
-        state.session.close();
-        state = undefined;
-      } else state.connection.owner = connection.owner;
+    if (
+      state &&
+      (state.connection !== connection ||
+        state.direct !== (thread.status.type !== "notLoaded") ||
+        (!state.direct &&
+          (state.thread.path !== thread.path ||
+            state.thread.modelProvider !== thread.modelProvider)))
+    ) {
+      remove(thread.id);
+      state = undefined;
     }
     if (state) state.thread = thread;
     else {
-      state = new CodexSession(thread, connection, config);
+      state = new CodexSession(thread, connection, config, writers);
       sessions.set(thread.id, state);
+      if (!state.direct && thread.path && state.active()) {
+        void state.observe(thread.path).catch((error: unknown) => {
+          if (sessions.get(thread.id) !== state) return;
+          remove(thread.id);
+          if ((error as NodeJS.ErrnoException).code !== "ENOENT") console.error(error);
+        });
+      }
     }
     state.session.update();
     return state;
   }
-  function disconnected(connection: AppServer | Desktop): void {
+  function disconnected(connection: AppServer): void {
     if (connection === rpc) rpc = undefined;
-    if (connection === desktop) desktop = undefined;
+    if (connection === reader) {
+      reader = undefined;
+      starting = undefined;
+    }
+    let rediscover = false;
     for (const [id, state] of sessions)
-      if (
-        state.connection === connection ||
-        (!(state.connection instanceof AppServer) && state.connection.desktop === connection)
-      ) {
-        state.session.close();
-        sessions.delete(id);
+      if (state.connection === connection) {
+        rediscover ||= !state.direct;
+        remove(id);
       }
+    if (rediscover && clients.size) scan();
   }
-  function attachDesktop(): Promise<Desktop | undefined> {
-    desktopConnecting ??= (async () => {
-      if (desktop) return desktop;
-      const connection = new Desktop((message) => {
-        events.desktop = events.desktop
-          .then(async () => {
-            await desktopConnecting;
-            if (desktop === connection) await receiveDesktop(connection, message);
-          })
-          .catch((error: unknown) => console.error(error));
-      });
-      desktop = connection;
-      void connection.closed.then(() => disconnected(connection));
+  async function readThread(connection: AppServer, threadId: string) {
+    const { thread } = await connection.request<{ thread: Thread }>("thread/read", { threadId });
+    return thread;
+  }
+  async function connect() {
+    if (!config.codex?.appServer) {
       try {
-        await connection.connect(codexHome);
-        return connection;
+        await access(join(codexHome, "app-server-control", "app-server-control.sock"));
       } catch (error) {
-        connection.close();
-        if (!["ENOENT", "ECONNREFUSED"].includes((error as NodeJS.ErrnoException).code ?? ""))
-          throw error;
-        return undefined;
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+        throw error;
       }
-    })().finally(() => {
-      desktopConnecting = undefined;
+    }
+    const connection = new AppServer((message) => {
+      events = events
+        .then(async () => {
+          await connecting;
+          if (rpc === connection) await receive(message, connection);
+        })
+        .catch((error: unknown) => console.error(error));
     });
-    return desktopConnecting;
-  }
-  function attachServer(): Promise<AppServer | undefined> {
-    rpcConnecting ??= (async () => {
-      if (rpc) return rpc;
-      if (!config.codex?.appServer) {
-        try {
-          await access(join(codexHome, "app-server-control", "app-server-control.sock"));
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
-          throw error;
-        }
+    if (!clients.size) return;
+    rpc = connection;
+    void connection.closed.then(() => disconnected(connection));
+    await connection.connect(appServer);
+    for await (const threadId of loaded(connection)) {
+      try {
+        register(await readThread(connection, threadId), connection);
+      } catch (error) {
+        console.error(error);
       }
-      const connection = new AppServer((message) => {
-        events.rpc = events.rpc
-          .then(async () => {
-            await rpcConnecting;
-            if (rpc === connection) await receive(message, connection);
-          })
-          .catch((error: unknown) => console.error(error));
-      });
-      rpc = connection;
+    }
+  }
+  function attach() {
+    if (!rpc)
+      connecting ??= connect()
+        .catch((error: unknown) => console.error(error))
+        .finally(() => {
+          connecting = undefined;
+        });
+    return connecting;
+  }
+  async function localServer(): Promise<AppServer> {
+    if (rpc && !connecting && !config.codex?.appServer) return rpc;
+    if (!clients.size) throw new RequestError("Codex client disconnected");
+    if (!reader) {
+      const connection = new AppServer(() => {});
+      reader = connection;
       void connection.closed.then(() => disconnected(connection));
-      await connection.connect(appServer);
-      for await (const threadId of loaded(connection)) {
-        try {
-          const { thread } = await connection.request<{ thread: Thread }>("thread/read", {
-            threadId,
-          });
-          register(thread, connection);
-        } catch (error) {
-          console.error(error);
-        }
-      }
-      return connection;
-    })().finally(() => {
-      rpcConnecting = undefined;
-    });
-    return rpcConnecting;
-  }
-  function attach(): void {
-    void attachDesktop().catch((error: unknown) => console.error(error));
-    void attachServer().catch((error: unknown) => console.error(error));
-  }
-  const get = (threadId: string, control = false): Promise<CodexSession> => {
-    const existing = sessions.get(threadId);
-    if (existing && (!control || existing.thread.status.type !== "notLoaded"))
-      return Promise.resolve(existing);
-    let pending = loading.get(threadId);
-    if (!pending) {
-      pending = (async () => {
-        const connection = await Promise.any([
-          attachServer().then(async (connection) => {
-            if (connection)
-              for await (const id of loaded(connection)) if (id === threadId) return connection;
-            throw new RequestError("Thread is not loaded in the Codex app-server");
-          }),
-          attachDesktop().then(async (desktop) => {
-            const owner = await desktop?.owner(threadId);
-            if (desktop && owner) return { desktop, owner };
-            throw new RequestError("Thread has no Codex desktop owner");
-          }),
-        ]).catch((error: AggregateError) => {
-          const Failure = error.errors.every((reason: unknown) => reason instanceof RequestError)
-            ? RequestError
-            : Error;
-          throw new Failure(
-            `No connected Codex client owns thread ${threadId}: ${error.errors.map(String).join("; ")}`,
-            { cause: error },
-          );
-        });
-        if (connection instanceof AppServer) {
-          const { thread } = await connection.request<{ thread: Thread }>("thread/read", {
-            threadId,
-          });
-          return register(thread, connection);
-        }
-        const snapshot = await connection.desktop.snapshot<Snapshot>(threadId, connection.owner);
-        const state = register(desktopThread(snapshot), connection);
-        await state.snapshot(snapshot);
-        return state;
-      })().finally(() => loading.delete(threadId));
-      loading.set(threadId, pending);
+      starting = connection.start().catch((error: unknown) => {
+        connection.close();
+        throw error;
+      });
     }
-    return control
-      ? pending
-      : pending.catch(async (error: unknown) => {
-          const connection = await attachServer();
-          if (!connection) throw error;
-          const { thread } = await connection.request<{ thread: Thread }>("thread/read", {
-            threadId,
-          });
-          return register(thread, connection);
-        });
-  };
-  async function receiveDesktop(connection: Desktop, message: DesktopMessage): Promise<void> {
-    const params = message.params;
-    if (!params) return;
-    if (message.method === "client-status-changed") {
-      if (
-        params.status === "connected" &&
-        params.isSelf !== true &&
-        typeof params.clientId === "string"
-      )
-        for (const [id, state] of sessions)
-          if (!(state.connection instanceof AppServer) && state.connection.desktop === connection)
-            connection.follow(id, params.clientId);
-      if (params.status === "disconnected")
-        for (const [id, state] of sessions)
-          if (
-            !(state.connection instanceof AppServer) &&
-            state.connection.owner === params.clientId
-          ) {
-            state.session.close();
-            sessions.delete(id);
+    const connection = reader;
+    await starting;
+    return connection;
+  }
+  function writers() {
+    return openThreads(directory, new Set(clients.values()));
+  }
+  function scan() {
+    scanning = scanning
+      .then(async () => {
+        const ids = await writers();
+        for (const [id, state] of sessions) if (!state.direct && !ids.has(id)) remove(id);
+        for (const id of ids) {
+          if (!clients.size) return;
+          if (sessions.has(id)) continue;
+          const connection = await localServer();
+          try {
+            const thread = await readThread(connection, id);
+            if (
+              thread.modelProvider !== "chappie" ||
+              (thread.threadSource && thread.threadSource !== "user") ||
+              (typeof thread.source === "object" && thread.source?.subAgent)
+            )
+              continue;
+            if (clients.size && !sessions.has(id)) register(thread, connection);
+          } catch (error) {
+            // A new thread can own a writer before its first message is persisted.
+            if ((error as { code?: number }).code !== -32600 && clients.size) console.error(error);
           }
-      return;
-    }
-    if (
-      params.hostId !== "local" ||
-      typeof params.conversationId !== "string" ||
-      !message.sourceClientId
-    )
-      return;
-    const threadId = params.conversationId;
-    if (
-      (message.method === "thread-stream-following-changed" && params.following === true) ||
-      message.method === "thread-stream-following-status-requested"
-    ) {
-      if (sessions.has(threadId) && message.method === "thread-stream-following-changed") return;
-      const owner =
-        message.method === "thread-stream-following-status-requested"
-          ? message.sourceClientId
-          : await connection.owner(threadId, message.sourceClientId);
-      if (owner) {
-        const snapshot = await connection.snapshot<Snapshot>(threadId, owner);
-        await register(desktopThread(snapshot), {
-          desktop: connection,
-          owner,
-        }).snapshot(snapshot);
-      }
-      return;
-    }
-    const state = sessions.get(threadId);
-    if (!state || state.connection instanceof AppServer || state.connection.desktop !== connection)
-      return;
-    if (message.method === "thread-stream-state-changed") {
-      const change = params.change as {
-        type: string;
-        conversationState: Snapshot;
-        patches: Patch[];
-      };
-      if (state.connection.owner !== message.sourceClientId) {
-        const owner = await connection.owner(threadId, message.sourceClientId);
-        if (!owner) return;
-        const snapshot =
-          change.type === "snapshot"
-            ? change.conversationState
-            : await connection.snapshot<Snapshot>(threadId, owner);
-        await register(desktopThread(snapshot), {
-          desktop: connection,
-          owner,
-        }).snapshot(snapshot);
-      } else if (change.type === "snapshot") await state.snapshot(change.conversationState);
-      else if (change.type === "patches") await state.patches(change.patches);
-    } else if (
-      message.method === "thread-archived" &&
-      state.connection.owner === message.sourceClientId
-    ) {
-      state.session.close();
-      sessions.delete(threadId);
-    }
+        }
+      })
+      .catch((error: unknown) => {
+        if (clients.size) console.error(error);
+      });
+  }
+  async function get(threadId: string): Promise<CodexSession> {
+    const current = sessions.get(threadId);
+    if (current) return current;
+    void attach();
+    const local = await writers();
+    if (!local.has(threadId)) await connecting;
+    const existing = sessions.get(threadId);
+    if (existing) return existing;
+    const connection = (connecting ? undefined : rpc) ?? (await localServer());
+    const thread = await readThread(connection, threadId);
+    if (thread.status.type === "notLoaded" && !local.has(threadId))
+      throw new RequestError(`No connected Codex client owns thread ${threadId}`);
+    return sessions.get(threadId) ?? register(thread, connection);
   }
   async function receive(message: RpcMessage, connection: AppServer): Promise<void> {
     const params = message.params;
@@ -932,6 +772,7 @@ export async function serveCodex(): Promise<void> {
     if (typeof params.threadId !== "string") return;
     const state = sessions.get(params.threadId);
     if (!state || state.connection !== connection) return;
+    if (!state.direct && message.method !== "thread/name/updated") return;
     switch (message.method) {
       case "thread/settings/updated": {
         const settings = params.threadSettings as {
@@ -954,8 +795,7 @@ export async function serveCodex(): Promise<void> {
       case "thread/closed":
       case "thread/archived":
       case "thread/deleted":
-        state.session.close();
-        sessions.delete(params.threadId);
+        remove(params.threadId);
         break;
       case "turn/started":
         state.turn = (params.turn as Turn).id;
@@ -990,17 +830,22 @@ export async function serveCodex(): Promise<void> {
     });
   });
   async function handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
-    const route = new URL(request.url ?? "/", "http://localhost").pathname;
+    const { pathname: route, searchParams } = new URL(request.url ?? "/", "http://localhost");
     const controller = new AbortController();
     response.on("close", () => {
       if (!response.writableEnded) controller.abort(new Error("Codex request cancelled"));
     });
     if (request.method === "GET" && route === "/client") {
-      attach();
-      clients.add(response);
+      const pid = Number(searchParams.get("pid"));
+      if (!Number.isSafeInteger(pid) || pid <= 0)
+        throw new RequestError("Expected a Codex process ID");
+      clients.set(response, pid);
+      void attach();
+      scan();
       response.once("close", () => {
         clients.delete(response);
         if (clients.size === 0) stop();
+        else scan();
       });
       response.writeHead(200);
       response.flushHeaders();
@@ -1026,20 +871,10 @@ export async function serveCodex(): Promise<void> {
       const threadId = request.headers["thread-id"];
       if (typeof threadId !== "string")
         throw new RequestError("Codex did not provide a thread-id header");
-      const state = await get(threadId, true);
-      await (state.connection instanceof AppServer ? events.rpc : events.desktop);
-      if (!state.active()) {
-        if (state.connection instanceof AppServer) {
-          const { thread } = await state.connection.request<{ thread: Thread }>("thread/read", {
-            threadId,
-          });
-          register(thread, state.connection);
-        } else {
-          await state.snapshot(
-            await state.connection.desktop.snapshot<Snapshot>(threadId, state.connection.owner),
-          );
-        }
-      }
+      let state = await get(threadId);
+      if (state.direct) await events;
+      if (!state.active())
+        state = register(await readThread(state.connection, threadId), state.connection);
       if (!state.active()) throw new RequestError("Chappie is not active for this session");
       await state.respond(payload, context, response, controller.signal);
       return;
@@ -1089,17 +924,27 @@ export async function serveCodex(): Promise<void> {
       process.send?.({ ready: true });
       return;
     }
-    attach();
+    await mkdir(directory, { recursive: true });
+    const watcher = watch(directory, (_event, file) => {
+      if (file?.endsWith(".lock") && !existsSync(join(directory, file))) {
+        const id = basename(file, ".lock");
+        if (sessions.get(id)?.direct === false) remove(id);
+      }
+      scan();
+    });
+    watcher.on("error", console.error);
     process.send?.({ ready: true });
     process.once("SIGINT", stop);
     process.once("SIGTERM", stop);
     await stopped.promise;
+    watcher.close();
     process.off("SIGINT", stop);
     process.off("SIGTERM", stop);
   } finally {
-    for (const state of sessions.values()) state.session.close();
+    clients.clear();
+    await Promise.all(Array.from(sessions.values(), (state) => state.close()));
     rpc?.close();
-    desktop?.close();
+    reader?.close();
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }

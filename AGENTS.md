@@ -18,7 +18,9 @@ Native transcripts remain in their host's storage. `Session` owns resource descr
 
 Pi, OMP and DeepSeek Harness register native model adapters. DeepSeek Harness creates and opens sessions in the running Desktop host. OpenCode's plugin and AI SDK provider share a session map.
 
-Codex uses a local Responses service. The App owns its threads through desktop collaboration IPC; CLI threads belong to their app-server connection. Claude Code's mod and its MCP tools share one `Session` through a local helper. Antigravity's Desktop and CLI share a controller plugin and identify the calling workspace from native MCP request metadata.
+Codex uses a local Responses service. Chappie controls threads on the connected app-server directly. For threads loaded by another local Codex process, it uses the native input queue and reads turn completion events from the rollout.
+
+Claude Code's mod and its MCP tools share one `Session` through a local helper. Antigravity's Desktop and CLI share a controller plugin and identify the calling workspace from native MCP request metadata.
 
 Configuration and persisted broker state live in `~/.chappie`. Session connections use Unix sockets or Windows named pipes locally and TCP across devices.
 

@@ -33,34 +33,24 @@ export class AppServer {
     this.#receive = receive;
   }
 
-  static async query<T>(
-    this: void,
-    method: string,
-    params: Record<string, unknown> = {},
-    signal?: AbortSignal,
-  ): Promise<T> {
-    signal?.throwIfAborted();
+  async start(): Promise<void> {
     const child = spawn("codex", ["app-server"], {
       stdio: ["pipe", "pipe", "inherit"],
-      signal,
     });
-    const rpc = new AppServer(() => {});
     const reader = createInterface({ input: child.stdout });
-    reader.on("line", (line) => rpc.#message(line));
-    reader.on("error", (error) => rpc.#ended(error));
-    child.on("error", (error) => rpc.#ended(error));
-    child.stdin.on("error", (error) => rpc.#ended(error));
-    child.once("exit", () => rpc.#ended(new Error("Codex query process exited")));
-    rpc.#send = (message) => {
+    reader.on("line", (line) => this.#message(line));
+    reader.on("error", (error) => this.#ended(error));
+    child.on("error", (error) => this.#ended(error));
+    child.stdin.on("error", (error) => this.#ended(error));
+    child.once("exit", () => this.#ended(new Error("Codex app-server exited")));
+    this.#send = (message) => {
       child.stdin.write(`${JSON.stringify(message)}\n`);
     };
-    try {
-      await rpc.#initialize();
-      return await rpc.request<T>(method, params);
-    } finally {
+    this.#close = () => {
       reader.close();
-      if (!child.killed) child.kill();
-    }
+      child.stdin.end();
+    };
+    await this.#initialize();
   }
 
   get closed(): Promise<void> {

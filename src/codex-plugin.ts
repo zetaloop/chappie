@@ -51,7 +51,7 @@ export async function serveCodexPlugin(): Promise<void> {
   const base = `http://127.0.0.1:${config.codex?.port ?? 24275}`;
   const attached = Promise.withResolvers<void>();
   const stopped = Promise.withResolvers<void>();
-  const connection = get(`${base}/client`, (response) => {
+  const connection = get(`${base}/client?pid=${process.ppid}`, (response) => {
     if (response.statusCode !== 200) {
       attached.reject(new Error(`Codex bridge returned HTTP ${response.statusCode}`));
       response.destroy();
