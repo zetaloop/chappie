@@ -1,15 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { access, open } from "node:fs/promises";
+import { access } from "node:fs/promises";
 import { createServer, type ServerResponse } from "node:http";
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
 
-import { hasContent } from "./activity.ts";
 import { listenClaudeTools } from "./claude-tools.ts";
 import { readConfig } from "./config.ts";
 import type { Content, Environment, Host, Output, ToolResultMessage } from "./host.ts";
 import type { SessionInput } from "./ipc.ts";
 import { createMessage, ProviderOutput, type StreamEvent, type StreamMessage } from "./provider.ts";
+import { claudeTranscript } from "./saved.ts";
 import { Session } from "./session.ts";
 
 interface Block {
@@ -256,24 +256,11 @@ const host: Host = {
     // The mod exposes the current branch's UUIDs, but only the transcript has timestamps.
     const { path, leaf } = await command<{ path: string; leaf?: string }>("transcript");
     if (!path || !leaf) return;
-    const file = await open(path).catch((error: NodeJS.ErrnoException) => {
-      if (error.code !== "ENOENT") throw error;
-    });
-    if (!file) return;
-    await using transcript = file;
-    const times = new Map<string, number>();
-    for await (const line of transcript.readLines()) {
-      const row = JSON.parse(line);
-      if (!row.uuid || row.isSidechain) continue;
-      const work =
-        !row.isMeta &&
-        !row.isCompactSummary &&
-        !row.isApiErrorMessage &&
-        (row.type === "assistant" || (row.type === "user" && row.origin?.kind !== "plugin")) &&
-        hasContent(row.message?.content);
-      const time = work ? Date.parse(row.timestamp) : times.get(row.parentUuid);
-      if (row.uuid === leaf) return time;
-      if (time) times.set(row.uuid, time);
+    try {
+      return (await claudeTranscript(path, leaf)).lastActiveAt;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      return;
     }
   },
   inputs: () => incoming.splice(0),

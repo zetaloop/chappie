@@ -3,7 +3,7 @@ import { type FileHandle, open, readFile, readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 
-import { entryActivity } from "./activity.ts";
+import { entryActivity, hasContent } from "./activity.ts";
 import type { Config } from "./config.ts";
 import type { SavedSession } from "./ipc.ts";
 import { agent as agents, type LaunchRequest } from "./launch.ts";
@@ -70,6 +70,41 @@ async function journalDirectory(agent: "pi" | "omp") {
     if (existsSync(data)) return { root: join(data, "sessions") };
   }
   return { root: join(base, "sessions") };
+}
+
+export async function claudeTranscript(path: string, leaf?: string, signal?: AbortSignal) {
+  await using file = await open(path);
+  const id = basename(path, ".jsonl");
+  let name: string | undefined;
+  let cwd: string | undefined;
+  let remote: boolean | undefined;
+  let lastActiveAt: number | undefined;
+  let parent = leaf;
+  for await (const line of backwards(file, signal)) {
+    const row = JSON.parse(line.toString());
+    if (row.isSidechain || row.sessionId !== id) continue;
+    if (row.type === "custom-title") name ??= row.customTitle;
+    if (row.type === "ai-title") name ??= row.aiTitle;
+    if (!row.uuid || (parent && row.uuid !== parent)) continue;
+    parent = row.parentUuid;
+    cwd ??= row.cwd;
+    if (row.type === "assistant" && row.message?.model !== "<synthetic>")
+      remote ??= row.requestedModel === "chappie-remote" && row.message?.model === "remote";
+    if (
+      !row.isMeta &&
+      !row.isCompactSummary &&
+      !row.isApiErrorMessage &&
+      (row.type === "assistant" || (row.type === "user" && row.origin?.kind !== "plugin")) &&
+      hasContent(row.message?.content)
+    )
+      lastActiveAt ??= Date.parse(row.timestamp);
+    if (
+      !parent ||
+      (leaf ? lastActiveAt : remote === false || (remote && cwd && lastActiveAt && name))
+    )
+      break;
+  }
+  return { id, remote, cwd, ...(name ? { name } : {}), ...(lastActiveAt ? { lastActiveAt } : {}) };
 }
 
 async function journal(path: string, agent: "pi" | "omp", id?: string, signal?: AbortSignal) {
@@ -174,6 +209,14 @@ async function lookup(agent: Agent, query: Query): Promise<SavedSession[]> {
       return (await import("./opencode-sessions.ts")).savedOpenCode(query);
     case "codex":
       return (await import("./threads.ts")).savedThreads(query);
+    case "claude": {
+      const root = join(process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude"), "projects");
+      return collect(entries(root, id ? `${id}.jsonl` : ".jsonl", signal), query, async (path) => {
+        if (id && basename(path, ".jsonl") !== id) return;
+        const { cwd, remote, ...session } = await claudeTranscript(path, undefined, signal);
+        if (remote && cwd) return { ...session, cwd, agent: "claude", model: "remote" };
+      });
+    }
     default:
       return [];
   }

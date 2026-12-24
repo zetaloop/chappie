@@ -142,6 +142,7 @@ export async function startAgent(
         break;
       case "claude":
         args = ["--model", "remote"];
+        if (job.sessionId) args.push("--resume", job.sessionId);
         if (job.mode) args.push("--agent", job.mode);
         break;
       case "omp": {
