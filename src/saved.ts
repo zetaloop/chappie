@@ -166,6 +166,8 @@ async function lookup(agent: Agent, query: Query): Promise<SavedSession[]> {
       const files = entries(root, id ? `_${id}.jsonl` : ".jsonl", signal, flat);
       return collect(files, query, (path) => journal(path, agent, id, signal));
     }
+    case "opencode":
+      return (await import("./opencode-sessions.ts")).savedOpenCode(query);
     case "codex":
       return (await import("./threads.ts")).savedThreads(query);
     default:

@@ -22,13 +22,13 @@ import type { Model, Plugin, Provider } from "@opencode/plugin";
 import { Tool } from "@opencode/plugin/effect";
 import * as z from "zod";
 
-import { hasContent } from "./activity.ts";
 import { type Config, readConfig } from "./config.ts";
 import { historyText } from "./history.ts";
 import type { Content, Environment, Host, Output, ToolResultMessage } from "./host.ts";
 import type { SessionInput } from "./ipc.ts";
 import { localTools } from "./local.ts";
 import { connectionRpc } from "./opencode-rpc.ts";
+import { messageActivity } from "./opencode-sessions.ts";
 import { createMessage, ProviderOutput, type StreamEvent, type StreamMessage } from "./provider.ts";
 import { Session } from "./session.ts";
 
@@ -104,6 +104,7 @@ class OpenSession implements Host {
       ...(globalAgents ? { globalAgents } : {}),
     };
   }
+
   async *#messages(signal?: AbortSignal) {
     const client = await this.#client();
     let cursor: string | undefined;
@@ -132,19 +133,8 @@ class OpenSession implements Host {
     for await (const message of this.#messages(signal)) messages.push(message);
     return historyText(messages.reverse());
   }
-  async lastActiveAt() {
-    for await (const message of this.#messages()) {
-      if (message.type === "user") return message.time.created;
-      if (message.type === "shell") return message.time.completed ?? message.time.created;
-      if (message.type === "assistant" && hasContent(message.content)) {
-        let time = message.time.completed ?? message.time.streamed ?? message.time.created;
-        for (const part of message.content) {
-          if (part.type === "tool")
-            time = Math.max(time, part.time.completed ?? part.time.ran ?? part.time.created);
-        }
-        return time;
-      }
-    }
+  lastActiveAt() {
+    return messageActivity(this.#messages());
   }
   inputs(): SessionInput[] {
     const values = [...this.#inputs.values()];

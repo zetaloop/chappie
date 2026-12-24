@@ -152,28 +152,11 @@ export async function startAgent(
         break;
       }
       case "opencode": {
+        const { openCodeSession } = await import("./opencode-sessions.ts");
+        sessionId = await openCodeSession(job);
         const endpoint = job.config.opencode;
-        const server = endpoint ? ["--server", endpoint.url] : [];
         if (endpoint?.password) env = { ...env, OPENCODE_PASSWORD: endpoint.password };
-        const { data: session } = JSON.parse(
-          await run(
-            "opencode",
-            [
-              ...server,
-              "api",
-              "session.create",
-              "--data",
-              JSON.stringify({
-                location: { directory: job.cwd },
-                model: { providerID: "chappie", id: "remote" },
-                agent: job.mode,
-              }),
-            ],
-            { env },
-          ),
-        ) as { data: { id: string } };
-        sessionId = session.id;
-        args = [...server, "--session", sessionId];
+        args = [...(endpoint ? ["--server", endpoint.url] : []), "--session", sessionId];
         break;
       }
       case "codex": {
@@ -232,7 +215,11 @@ export async function startAgent(
   }
 }
 
-async function run(command: string, args: string[], options: SpawnOptions = {}): Promise<string> {
+export async function run(
+  command: string,
+  args: string[],
+  options: SpawnOptions = {},
+): Promise<string> {
   const child = spawn(command, args, options);
   if (options.detached) child.unref();
   const output: Buffer[] = [];
