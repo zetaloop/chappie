@@ -19,6 +19,11 @@ let identity: Promise<string> | undefined;
 
 export class Client extends IpcClient {
   handling = 0;
+  #registered = false;
+
+  override get connected() {
+    return this.#registered && super.connected;
+  }
 
   constructor(
     config: Config,
@@ -37,6 +42,7 @@ export class Client extends IpcClient {
           device: await device(),
           ...(callbacks.launcher ? { launcher: callbacks.launcher.agent } : {}),
         });
+        this.#registered = true;
         await callbacks.onOpen?.();
       },
       onMessage: async (message) => {
@@ -70,7 +76,10 @@ export class Client extends IpcClient {
           callbacks.onActivity?.();
         }
       },
-      onClose: (error) => callbacks.onClose?.(error),
+      onClose: (error) => {
+        this.#registered = false;
+        callbacks.onClose?.(error);
+      },
       onStatus: (status) => callbacks.onStatus?.(status),
     });
   }
