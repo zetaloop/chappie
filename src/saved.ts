@@ -166,6 +166,10 @@ async function lookup(agent: Agent, query: Query): Promise<SavedSession[]> {
       const files = entries(root, id ? `_${id}.jsonl` : ".jsonl", signal, flat);
       return collect(files, query, (path) => journal(path, agent, id, signal));
     }
+    case "dsh": {
+      const { dshLogs, dshSession } = await import("./dsh-sessions.ts");
+      return collect(dshLogs(id), query, (path) => dshSession(path, signal));
+    }
     case "opencode":
       return (await import("./opencode-sessions.ts")).savedOpenCode(query);
     case "codex":

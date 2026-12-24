@@ -23,9 +23,9 @@ import type {} from "@deepseek-ai/dsh-tools";
 import type {} from "@deepseek-ai/dsh-working-directory";
 import * as z from "zod";
 
-import { hasContent } from "./activity.ts";
 import { type Config, readConfig } from "./config.ts";
 import { desktopLaunch } from "./dsh-launch.ts";
+import { dshWork } from "./dsh-sessions.ts";
 import { historyText } from "./history.ts";
 import type { Content, Host, Output, ToolResultMessage } from "./host.ts";
 import type { SessionInput } from "./ipc.ts";
@@ -104,20 +104,9 @@ class DshSession implements Host {
     using cut = await this.ctx.sessionQuery.observeSession(this.agent.id, {
       projectionMode: "none",
     });
-    return cut.events.findLast((event) => {
-      switch (event.type) {
-        case "tool/call":
-        case "tool/result":
-          return true;
-        case "user/message":
-          return event.data.source.kind === "user" && hasContent(event.data.content);
-        case "assistant/message":
-          return hasContent(event.data.message.content);
-        default:
-          return false;
-      }
-    })?.time;
+    return cut.events.findLast(dshWork)?.time;
   }
+
   async history(signal: AbortSignal) {
     using cut = await this.ctx.sessionQuery.observeSession(this.agent.id, {
       signal,
@@ -205,7 +194,7 @@ class DshSession implements Host {
     switch (event.type) {
       case "model/selection":
       case "session/title":
-      case "working-directory/change":
+      case "workspace-root/change":
         this.session.update();
         break;
       case "tool/result": {

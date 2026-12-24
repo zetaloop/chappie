@@ -1,6 +1,7 @@
 import type { Context } from "@deepseek-ai/cordis";
 import type {} from "@deepseek-ai/dsh-api-session-controller";
 import type {} from "@deepseek-ai/dsh-client-connection";
+import type { SessionId } from "@deepseek-ai/dsh-session";
 
 import { Client } from "./client.ts";
 import type { Config } from "./config.ts";
@@ -22,16 +23,28 @@ export function desktopLaunch(ctx: Context, config: Config) {
           client = new Client(config, {
             launcher: {
               agent: "dsh",
-              async launch({ cwd, mode }) {
-                const { sessionId } = await ctx.sessionController.create({
-                  cwd: await launchDirectory(cwd),
-                  ...(mode ? { agentPreset: mode } : {}),
-                });
-                const agent = ctx.agents.get(sessionId);
-                if (!agent) throw new Error(`DSH session ${sessionId} is not active`);
+              async launch({ cwd, mode, sessionId }) {
+                const directory = await launchDirectory(cwd);
+                let id: SessionId;
+                if (sessionId) {
+                  id = sessionId as SessionId;
+                  const result = await ctx.sessionController.resolveAgent(id);
+                  if ("error" in result) throw new Error(result.error.message);
+                  if (result.agent.model.current()?.provider !== "chappie")
+                    throw new Error(`DSH session ${id} is not using Remote`);
+                } else {
+                  id = (
+                    await ctx.sessionController.create({
+                      cwd: directory,
+                      ...(mode ? { agentPreset: mode } : {}),
+                    })
+                  ).sessionId;
+                }
+                const agent = ctx.agents.get(id);
+                if (!agent) throw new Error(`DSH session ${id} is not active`);
                 agent.model.select({ provider: "chappie", model: "remote" });
-                controller.enqueue(encoder.encode(`data: ${sessionId}\n\n`));
-                return sessionId;
+                controller.enqueue(encoder.encode(`data: ${id}\n\n`));
+                return id;
               },
             },
           });
