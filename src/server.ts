@@ -71,10 +71,7 @@ export function createServer(broker: Broker, transport: "stdio" | "http"): McpSe
     annotations: toolAnnotations,
     ...(http ? {} : { outputSchema }),
   };
-  const id = z.string().min(1);
-  const sessionId = http
-    ? id.describe("Target workspace ID")
-    : id.optional().describe("Target workspace ID; omit only when this conversation has a default");
+  const sessionId = z.string().min(1).describe("Target workspace ID");
 
   server.registerTool(
     "init",
@@ -82,16 +79,11 @@ export function createServer(broker: Broker, transport: "stdio" | "http"): McpSe
       ...tool,
       title: "Session environment",
       description:
-        "Read the selected workspace's environment and tool catalog. This can start a turn." +
-        (http ? "" : " In ChatGPT, this also sets the default workspace for this conversation."),
+        "Read the selected workspace's environment and tool catalog. This can start a turn.",
       inputSchema: z.object({ sessionId }),
     },
     handle(async (args, context) => {
-      const { inputs, ...initialized } = await broker.initialize(
-        context.origin,
-        args.sessionId,
-        context.signal,
-      );
+      const { inputs, ...initialized } = await broker.initialize(args.sessionId, context.signal);
       return finishResult(broker, context, textResult(initialized, inputs));
     }),
   );
@@ -104,13 +96,12 @@ export function createServer(broker: Broker, transport: "stdio" | "http"): McpSe
       description: "Share progress in the session, or use `replyTo` to answer a model request.",
       inputSchema: chatInput.extend({ sessionId }),
     },
-    handle(async (args, context) => {
-      const result = await broker.chat(
+    handle(async ({ sessionId, text, replyTo }, context) => {
+      const result = await broker.message(
         context.origin,
-        args.sessionId,
-        args.text,
+        sessionId,
+        { type: "chat", text, ...(replyTo ? { replyTo } : {}) },
         context.signal,
-        args.replyTo,
       );
       return finishResult(broker, context, toolResult(result));
     }),
@@ -121,18 +112,17 @@ export function createServer(broker: Broker, transport: "stdio" | "http"): McpSe
     {
       ...tool,
       title: "Finish the remote turn",
-      description:
-        "Send your final reply and end the remote turn." +
-        (http ? "" : " In ChatGPT, exiting the default session clears that selection."),
+      description: "Send your final reply and end the remote turn.",
       inputSchema: exitInput.extend({ sessionId }),
     },
     handle(async ({ text, sessionId }, context) => {
-      const result = await broker.exit(context.origin, text, context.signal, sessionId);
-      return finishResult(
-        broker,
-        context,
-        "notice" in result ? textResult(result) : toolResult(result),
+      const result = await broker.message(
+        context.origin,
+        sessionId,
+        { type: "exit", text },
+        context.signal,
       );
+      return finishResult(broker, context, toolResult(result));
     }),
   );
 
@@ -154,7 +144,6 @@ export function createServer(broker: Broker, transport: "stdio" | "http"): McpSe
     },
     handle(async (args, context) => {
       const { inputs, ...inspected } = await broker.tools(
-        context.origin.clientId,
         args.sessionId,
         args.names,
         context.signal,
@@ -223,11 +212,7 @@ export function createServer(broker: Broker, transport: "stdio" | "http"): McpSe
       inputSchema: z.object({ sessionId }),
     },
     handle(async (args, context) => {
-      const { history, ...session } = await broker.history(
-        context.origin.clientId,
-        args.sessionId,
-        context.signal,
-      );
+      const { history, ...session } = await broker.history(args.sessionId, context.signal);
       return {
         content: [...textResult(session).content, { type: "text", text: history }],
       };
@@ -257,16 +242,7 @@ export function createServer(broker: Broker, transport: "stdio" | "http"): McpSe
       inputSchema: z.object({}),
     },
     handle(async (_args, context) => {
-      const chatId = context.origin.clientId;
-      const inputs = await broker.inputs(chatId, context.signal);
-      const result = textResult(
-        {
-          ...(chatId ? { defaultSessionId: broker.binding(chatId) ?? null } : {}),
-          sessions: broker.listSessions(),
-          devices: broker.listDevices(),
-        },
-        inputs,
-      );
+      const result = textResult({ sessions: broker.listSessions(), devices: broker.listDevices() });
       return finishResult(broker, context, result);
     }),
   );

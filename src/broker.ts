@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { addAbortListener } from "node:events";
 import { mkdir } from "node:fs/promises";
 
-import { type Activity, lastActive, type Source, sourceLabel } from "./activity.ts";
+import { lastActive, type Source } from "./activity.ts";
 import type { DeviceDescription } from "./client.ts";
 import { readConfig } from "./config.ts";
 import type { DeliveryRecord } from "./delivery.ts";
@@ -40,13 +40,6 @@ interface PendingRequest {
   onAbort: () => void;
 }
 
-interface ChangeWaiter {
-  resolve(): void;
-  reject(error: Error): void;
-  signal: AbortSignal;
-  onAbort: () => void;
-}
-
 interface PendingLaunch {
   peer: JsonLinePeer<SessionMessage, BrokerMessage>;
   worker?: JsonLinePeer<SessionMessage, BrokerMessage>;
@@ -58,7 +51,6 @@ interface PendingLaunch {
 }
 
 export interface InitializedSession extends Omit<SessionInspection, "tools"> {
-  selection: "existing" | "explicit";
   globalAgents?: { path: string };
   inputs: SessionInput[];
   tools: { name: string; description: string }[];
@@ -80,7 +72,6 @@ export class Broker {
   readonly #launches = new Map<string, PendingLaunch>();
   readonly #resources = new Map<string, JsonLinePeer<SessionMessage, BrokerMessage>>();
   readonly #pending = new Map<number, PendingRequest>();
-  readonly #waiters = new Set<ChangeWaiter>();
   readonly #relays = new Map<
     JsonLinePeer<SessionMessage, BrokerMessage>,
     Map<number, AbortController>
@@ -117,11 +108,6 @@ export class Broker {
       this.#finishRequest(id, pending);
       pending.reject(error);
     }
-    for (const waiter of this.#waiters) {
-      waiter.signal.removeEventListener("abort", waiter.onAbort);
-      waiter.reject(error);
-    }
-    this.#waiters.clear();
     this.#sessions.clear();
     this.#resources.clear();
     await this.#ipc.close();
@@ -134,10 +120,6 @@ export class Broker {
         ? description
         : { ...description, lastActive: lastActive(lastActiveAt, now) },
     );
-  }
-
-  binding(chatId: string | undefined): string | undefined {
-    return chatId ? this.#state.binding(chatId) : undefined;
   }
 
   listDevices(): DeviceDescription[] {
@@ -179,24 +161,13 @@ export class Broker {
     }
   }
 
-  async initialize(
-    origin: Source,
-    sessionId: string | undefined,
-    signal: AbortSignal,
-  ): Promise<InitializedSession> {
-    const { sessionId: target, selection } = await this.#selectSession(
-      origin.clientId,
-      sessionId,
-      signal,
-    );
+  async initialize(sessionId: string, signal: AbortSignal): Promise<InitializedSession> {
     const { inspection, inputs, globalAgents } = await this.#inspect(
-      { type: "inspect", sessionId: target, environment: true },
+      { type: "inspect", sessionId, environment: true },
       signal,
     );
-    await this.#join(origin, target, signal);
-    await this.#ackInputs(target, inputs, signal);
+    await this.#ackInputs(sessionId, inputs, signal);
     return {
-      selection,
       ...inspection,
       tools: inspection.tools.map(({ name, description }) => ({
         name,
@@ -207,81 +178,48 @@ export class Broker {
     };
   }
 
-  async chat(
+  async message(
     origin: Source,
-    sessionId: string | undefined,
-    text: string,
-    signal: AbortSignal,
-    replyTo?: string,
-  ): Promise<ChatResult> {
-    const { sessionId: target } = await this.#selectSession(origin.clientId, sessionId, signal);
-    return this.#message(
-      target,
-      { type: "chat", text, ...(replyTo ? { replyTo } : {}) },
-      origin,
-      signal,
-    );
-  }
-
-  async #message(
-    target: string,
+    sessionId: string,
     message: MessageInput,
-    origin: Source,
     signal: AbortSignal,
   ): Promise<ChatResult> {
     const result = await this.#request(
-      target,
+      sessionId,
       (id) => ({
         ...message,
         id,
         ...origin,
-        sessionId: target,
+        sessionId,
       }),
       signal,
     );
     if ("session" in result && "inputs" in result) {
-      await this.#ackInputs(target, result.inputs, signal);
+      await this.#ackInputs(sessionId, result.inputs, signal);
       return result;
     }
     throw new Error("Session returned no assistant message");
   }
 
-  async exit(origin: Source, text: string, signal: AbortSignal, target?: string) {
-    signal.throwIfAborted();
-    const sessionId = this.#target(origin.clientId, target);
-    const result = this.#sessions.has(sessionId)
-      ? await this.#message(sessionId, { type: "exit", text }, origin, signal)
-      : {
-          sessionId,
-          notice: "Session is offline; the final message was not delivered.",
-        };
-    if (origin.clientId && !("cancelled" in result))
-      await this.#state.unbind(origin.clientId, sessionId);
-    return result;
-  }
-
   async tools(
-    chatId: string | undefined,
-    sessionId: string | undefined,
+    sessionId: string,
     names: string[] | undefined,
     signal: AbortSignal,
   ): Promise<InspectedSession> {
-    const { sessionId: target } = await this.#selectSession(chatId, sessionId, signal);
     const { inspection, inputs } = await this.#inspect(
-      { type: "inspect", sessionId: target, ...(names ? { names } : {}) },
+      { type: "inspect", sessionId, ...(names ? { names } : {}) },
       signal,
     );
-    await this.#ackInputs(target, inputs, signal);
+    await this.#ackInputs(sessionId, inputs, signal);
     return { ...inspection, inputs };
   }
 
   async call(
     origin: Source,
-    sessionId: string | undefined,
+    sessionId: string,
     calls: ToolInput[],
     signal: AbortSignal,
   ): Promise<CallResult> {
-    const { sessionId: target } = await this.#selectSession(origin.clientId, sessionId, signal);
     const toolCalls: ToolCall[] = calls.map((call) => ({
       type: "toolCall",
       id: `chappie-${randomUUID()}`,
@@ -289,46 +227,32 @@ export class Broker {
       arguments: call.arguments,
     }));
     const result = await this.#request(
-      target,
+      sessionId,
       (id) => ({
         type: "call",
         id,
         ...origin,
-        sessionId: target,
+        sessionId,
         calls: toolCalls,
         fileRecipient: origin.label,
       }),
       signal,
     );
     if ("toolResults" in result) {
-      await this.#ackInputs(target, result.inputs, signal);
+      await this.#ackInputs(sessionId, result.inputs, signal);
       return result;
     }
     throw new Error("Session returned no tool results");
   }
 
-  async history(chatId: string | undefined, sessionId: string | undefined, signal: AbortSignal) {
-    const { sessionId: target } = await this.#selectSession(chatId, sessionId, signal);
+  async history(sessionId: string, signal: AbortSignal) {
     const result = await this.#request(
-      target,
-      (id) => ({ type: "history", id, sessionId: target }),
+      sessionId,
+      (id) => ({ type: "history", id, sessionId }),
       signal,
     );
-    if ("history" in result) return { sessionId: target, ...result };
+    if ("history" in result) return { sessionId, ...result };
     throw new Error("Session returned no history");
-  }
-
-  async inputs(chatId: string | undefined, signal: AbortSignal): Promise<SessionInput[]> {
-    const target = this.binding(chatId);
-    if (!target || !this.#sessions.has(target)) return [];
-    const result = await this.#request(
-      target,
-      (id) => ({ type: "inputs", id, sessionId: target }),
-      signal,
-    );
-    if (!("inputs" in result)) throw new Error("Session returned no inputs");
-    await this.#ackInputs(target, result.inputs, signal);
-    return result.inputs;
   }
 
   async readResource(uri: string, signal: AbortSignal): Promise<ResourceData> {
@@ -450,12 +374,11 @@ export class Broker {
           id: message.id,
           sessionId: message.session.id,
         });
-        this.#notifyChange();
         break;
       }
       case "unregister": {
         const session = this.#sessions.get(message.sessionId);
-        if (session?.peer === peer) this.#removeSession(message.sessionId);
+        if (session?.peer === peer) this.#sessions.delete(message.sessionId);
         break;
       }
       case "delivery":
@@ -474,64 +397,6 @@ export class Broker {
         break;
       }
     }
-  }
-
-  #target(chatId: string | undefined, requestedId: string | undefined) {
-    const target = requestedId ?? this.binding(chatId);
-    if (!target)
-      throw new Error(
-        chatId
-          ? "Specify a sessionId or select a default session with init"
-          : "Specify a sessionId",
-      );
-    return target;
-  }
-
-  async #selectSession(
-    chatId: string | undefined,
-    requestedId: string | undefined,
-    signal: AbortSignal,
-  ): Promise<{
-    sessionId: string;
-    selection: InitializedSession["selection"];
-  }> {
-    signal.throwIfAborted();
-    const target = this.#target(chatId, requestedId);
-    await this.#waitForSession(target, signal);
-    signal.throwIfAborted();
-    return {
-      sessionId: target,
-      selection: requestedId ? "explicit" : "existing",
-    };
-  }
-
-  async #join(activity: Source, sessionId: string, signal: AbortSignal): Promise<void> {
-    signal.throwIfAborted();
-    const chatId = activity.clientId;
-    if (!chatId) return;
-    const previous = this.#state.binding(chatId);
-    await this.#state.bind(chatId, sessionId);
-    signal.throwIfAborted();
-    if (previous && previous !== sessionId)
-      await this.#notify(previous, `${sourceLabel(activity)} selected another default session`, {
-        ...activity,
-        event: "left",
-      });
-    signal.throwIfAborted();
-    await this.#notify(sessionId, `${sourceLabel(activity)} selected this session as its default`, {
-      ...activity,
-      event: "joined",
-    });
-  }
-
-  async #notify(sessionId: string, message: string, activity: Activity = {}): Promise<void> {
-    await this.#sessions
-      .get(sessionId)
-      ?.peer.send({ type: "notice", sessionId, message, activity });
-  }
-
-  async #waitForSession(sessionId: string, signal: AbortSignal): Promise<void> {
-    while (!this.#sessions.has(sessionId)) await this.#waitForChange(signal);
   }
 
   async #inspect(
@@ -567,7 +432,12 @@ export class Broker {
       request.type === "readResource"
         ? this.#resources.get(request.uri)
         : this.#sessions.get(sessionId)?.peer;
-    if (!peer) throw new Error(`Session resource or target is unavailable: ${sessionId}`);
+    if (!peer)
+      throw new Error(
+        request.type === "readResource"
+          ? `Resource unavailable: ${request.uri}`
+          : `Session ${sessionId} is offline`,
+      );
     const completion = Promise.withResolvers<SessionResult>();
     const onAbort = (): void => {
       const pending = this.#pending.get(id);
@@ -599,32 +469,6 @@ export class Broker {
     return completion.promise;
   }
 
-  #waitForChange(signal: AbortSignal): Promise<void> {
-    if (signal.aborted) return Promise.reject(abortError(signal));
-    const completion = Promise.withResolvers<void>();
-    const onAbort = (): void => {
-      this.#waiters.delete(waiter);
-      waiter.reject(abortError(signal));
-    };
-    const waiter: ChangeWaiter = {
-      resolve: completion.resolve,
-      reject: completion.reject,
-      signal,
-      onAbort,
-    };
-    this.#waiters.add(waiter);
-    signal.addEventListener("abort", onAbort, { once: true });
-    return completion.promise;
-  }
-
-  #notifyChange(): void {
-    for (const waiter of this.#waiters) {
-      this.#waiters.delete(waiter);
-      waiter.signal.removeEventListener("abort", waiter.onAbort);
-      waiter.resolve();
-    }
-  }
-
   #finishRequest(id: number, pending: PendingRequest): void {
     this.#pending.delete(id);
     pending.signal.removeEventListener("abort", pending.onAbort);
@@ -643,18 +487,13 @@ export class Broker {
       if (owner === peer) this.#resources.delete(uri);
     }
     for (const [sessionId, session] of this.#sessions) {
-      if (session.peer === peer) this.#removeSession(sessionId);
+      if (session.peer === peer) this.#sessions.delete(sessionId);
     }
     for (const [id, pending] of this.#pending) {
       if (pending.peer !== peer) continue;
       this.#finishRequest(id, pending);
       pending.reject(new Error("Session disconnected"));
     }
-  }
-
-  #removeSession(sessionId: string): void {
-    this.#sessions.delete(sessionId);
-    this.#notifyChange();
   }
 }
 

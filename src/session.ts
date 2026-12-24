@@ -585,11 +585,6 @@ export class Session {
       case "stored":
         this.#stores.get(message.id)?.resolve();
         break;
-      case "notice":
-        if (message.sessionId === this.#sessionId) {
-          this.#notify(message.message, "info", message.activity);
-        }
-        break;
       case "inspect":
         await this.#reply(message.id, async (signal) => {
           const host = this.#target(message.sessionId);
@@ -617,16 +612,6 @@ export class Session {
             id: message.id,
             cwd: host.describe().cwd,
             history: await host.history(signal),
-          };
-        });
-        break;
-      case "inputs":
-        await this.#reply(message.id, () => {
-          this.#description(message.sessionId);
-          return {
-            type: "result",
-            id: message.id,
-            inputs: this.#inputs(),
           };
         });
         break;

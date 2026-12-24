@@ -44,7 +44,6 @@ export class Client extends IpcClient {
           case "response":
           case "synced":
           case "stored":
-          case "notice":
           case "ackInputs":
           case "launchDone":
           case "cancel":

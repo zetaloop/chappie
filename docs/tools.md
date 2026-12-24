@@ -20,7 +20,7 @@ MCP clients use these tools over stdio or [Streamable HTTP](setup.md#streamable-
 
 Several conversations can share a directory, and a session in `~` may span many projects. Use `history` to read the conversation and attachment metadata. Choose the workspace before calling `init` or `tools`, since either can start a turn.
 
-Pass the workspace's `sessionId` with each request. In ChatGPT, `init` saves a default for the conversation, shown as `defaultSessionId` in `sessions`. You can then omit `sessionId` or specify a different workspace for one request. The default survives broker restarts.
+Pass the workspace's `sessionId` with each request.
 
 ## Starting a session
 
@@ -66,7 +66,7 @@ ChatGPT removes the middle of tool responses exceeding 10,000 tokens. Limit nati
 
 ## Messages
 
-Use `chat` to share progress while the turn continues. Send the final message with `exit` to end the turn. In ChatGPT, exiting the default session also clears that selection. If the session is offline, `exit` reports that it couldn't deliver the message.
+Use `chat` to share progress while the turn continues. Send the final message with `exit` to end the turn.
 
 Messages and images entered in the agent arrive with later tool results. ChatGPT can also receive results from interrupted calls in the original conversation. After an interruption, check the returned results or the session's `history` before repeating an operation.
 
@@ -92,6 +92,7 @@ List the destination paths in the same order as the attachments:
 
 ```json
 {
+  "sessionId": "<session-id>",
   "paths": ["assets/reference.png", "data/input.csv"],
   "files": ["/mnt/data/reference.png", "/mnt/data/input.csv"]
 }

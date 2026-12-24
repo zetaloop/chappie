@@ -5,7 +5,7 @@ import { createConnection, createServer, type Server, type Socket } from "node:n
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 
-import type { Activity, Source } from "./activity.ts";
+import type { Source } from "./activity.ts";
 import type { DeviceDescription } from "./client.ts";
 import type { ConnectionStatus } from "./connection.ts";
 import type { DeliveryRecord } from "./delivery.ts";
@@ -63,7 +63,6 @@ export type SessionResult = (
     }
   | ChatResult
   | CallResult
-  | { inputs: SessionInput[] }
   | {
       sessions: (SessionDescription & { lastActive?: string })[];
       devices: DeviceDescription[];
@@ -86,7 +85,6 @@ export type SessionRequest =
       names?: string[];
       environment?: boolean;
     }
-  | { type: "inputs"; sessionId: string }
   | { type: "history"; sessionId: string }
   | { type: "readResource"; sessionId: string; uri: string; offset?: number }
   | { type: "export"; sessionId: string; paths: string[] }
@@ -136,7 +134,6 @@ export type BrokerMessage =
   | { type: "launchDone"; id: string }
   | { type: "synced"; id: number; sessionId: string }
   | { type: "stored"; id: string }
-  | { type: "notice"; sessionId: string; message: string; activity?: Activity }
   | { type: "cancel"; id: number; sessionId: string; reason: string }
   | (SessionRequest & { id: number })
   | ({ type: "response"; id: number } & SessionResult)

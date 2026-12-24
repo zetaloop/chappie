@@ -8,7 +8,7 @@ Adapters for remote targets implement `Host` using the agent's own session data 
 
 Plugins and standalone processes use `Client` to register their device. The broker sends launch requests to a client on the selected device and returns the session once it registers.
 
-The stdio and Streamable HTTP endpoints share one broker. `sessionId` selects the target workspace. On stdio, ChatGPT's `openai/session` identifies the conversation that owns a saved default and any deferred results.
+The stdio and Streamable HTTP endpoints share one broker. `sessionId` selects the target workspace. On stdio, ChatGPT's `openai/session` identifies the conversation that receives deferred results.
 
 Any agent session can send requests. Only sessions using the Chappie provider register as targets.
 

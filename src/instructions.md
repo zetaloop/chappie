@@ -4,7 +4,7 @@ To resume earlier work, use `sessions` and `history` to find the discussion. Ask
 
 If the task has no workspace, propose a new session with a specific device, agent, and working directory. Use `launch` when the user requests or agrees to a new session.
 
-Choose the workspace before calling `init` or `tools`, since either can start a turn. Pass `sessionId` with each workspace request. In ChatGPT, `init` sets a default for the conversation. You can omit `sessionId` when that default is the workspace for this task.
+Choose the workspace before calling `init` or `tools`, since either can start a turn. Pass `sessionId` with each workspace request.
 
 Use `init` to inspect the environment and read the instructions at `globalAgents.path` if provided. Get the native tool definitions from `tools` before preparing arguments for `call`.
 

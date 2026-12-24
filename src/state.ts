@@ -4,14 +4,12 @@ import { join } from "node:path";
 import type { DeliveryRecord } from "./delivery.ts";
 
 interface StateFile {
-  bindings?: Record<string, string>;
   deliveries?: DeliveryRecord[];
 }
 
 export class State {
   readonly #path: string;
   readonly #temporaryPath: string;
-  readonly #bindings = new Map<string, string>();
   readonly #deliveries = new Map<string, DeliveryRecord>();
   #writes = Promise.resolve();
 
@@ -29,27 +27,9 @@ export class State {
       throw error;
     }
     const state = JSON.parse(contents) as StateFile;
-    for (const [chatId, sessionId] of Object.entries(state.bindings ?? {})) {
-      if (typeof sessionId === "string") this.#bindings.set(chatId, sessionId);
-    }
     for (const delivery of state.deliveries ?? []) {
       if (delivery?.id) this.#deliveries.set(delivery.id, delivery);
     }
-  }
-
-  binding(chatId: string): string | undefined {
-    return this.#bindings.get(chatId);
-  }
-
-  bind(chatId: string, sessionId: string): Promise<void> {
-    this.#bindings.set(chatId, sessionId);
-    return this.#save();
-  }
-
-  async unbind(chatId: string, sessionId: string): Promise<void> {
-    if (this.#bindings.get(chatId) !== sessionId) return;
-    this.#bindings.delete(chatId);
-    await this.#save();
   }
 
   deliveries(chatId: string): DeliveryRecord[] {
@@ -77,10 +57,9 @@ export class State {
 
   #save(): Promise<void> {
     const saved = this.#writes.then(async () => {
-      const bindings = Object.fromEntries(this.#bindings);
       await writeFile(
         this.#temporaryPath,
-        `${JSON.stringify({ bindings, deliveries: [...this.#deliveries.values()] }, null, 2)}\n`,
+        `${JSON.stringify({ deliveries: [...this.#deliveries.values()] }, null, 2)}\n`,
         {
           mode: 0o600,
         },
