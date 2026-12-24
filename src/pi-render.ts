@@ -14,8 +14,8 @@ import {
   Container,
   Markdown,
   Text,
-  TruncatedText,
-  truncateToWidth,
+  sliceByColumn,
+  visibleWidth,
 } from "@earendil-works/pi-tui";
 
 import type { NativeTool } from "./local.ts";
@@ -41,6 +41,17 @@ function fileDiff(file: FilePatch) {
     .join("\n…\n");
 }
 
+function singleLine(title: string): Component {
+  return {
+    render(width) {
+      if (visibleWidth(title) <= width) return [title];
+      // End bold, dim and foreground color without resetting the surrounding tool background.
+      return [width ? `${sliceByColumn(title, 0, width - 1, true)}\x1b[22;39m…` : ""];
+    },
+    invalidate() {},
+  };
+}
+
 function preview(body: Component, theme: Theme, tail = false): Component {
   return {
     render(width) {
@@ -48,7 +59,7 @@ function preview(body: Component, theme: Theme, tail = false): Component {
       if (lines.length <= 5) return [...lines];
       const more = lines.length - 5;
       const hint = `… (${more} more ${more === 1 ? "line" : "lines"})`;
-      const notice = theme.fg("muted", truncateToWidth(hint, width));
+      const notice = theme.fg("muted", sliceByColumn(hint, 0, width, true));
       return tail ? [notice, ...lines.slice(-5)] : [...lines.slice(0, 5), notice];
     },
     invalidate: () => body.invalidate(),
@@ -76,7 +87,7 @@ function invocation(
   }
   if (expanded && args && Object.keys(args).length)
     return new Text(`${title}\n${theme.fg("muted", JSON.stringify(args, null, 2))}`, 0, 0);
-  return new TruncatedText(title);
+  return singleLine(title);
 }
 
 export function renderCall(name: string): NonNullable<ToolRenderers["renderCall"]> {
@@ -146,7 +157,7 @@ export function renderResult(name: string): NonNullable<ToolRenderers["renderRes
       if (row.title) {
         const icon = row.isError ? theme.fg("error", "✗") : theme.fg("success", "✓");
         const summary = row.summary ? theme.fg("muted", `  ${row.summary}`) : "";
-        view.addChild(new TruncatedText(`${" ".repeat(indent)}${icon} ${row.title}${summary}`));
+        view.addChild(singleLine(`${" ".repeat(indent)}${icon} ${row.title}${summary}`));
       }
       for (const file of row.files ?? []) {
         view.addChild(new Text(theme.fg("accent", file.path), indent, 0));
