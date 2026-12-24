@@ -26,7 +26,7 @@ import type {
   SessionInput,
   SessionResult,
 } from "./ipc.ts";
-import type { LaunchInput } from "./launch.ts";
+import type { LaunchInput, SessionsInput } from "./launch.ts";
 import { type ResourceDescriptor, Resources, resourceSessionId } from "./resources.ts";
 import type { ToolInput } from "./tools.ts";
 
@@ -113,8 +113,8 @@ export class Session {
     return request?.type === "call" ? request.fileRecipient : undefined;
   }
 
-  async sessions(signal?: AbortSignal) {
-    const result = await this.#request({ type: "sessions" }, signal);
+  async sessions(input: SessionsInput, signal?: AbortSignal) {
+    const result = await this.#request({ type: "sessions", ...input }, signal);
     if (!("sessions" in result)) throw new Error("Broker returned no session list");
     return { self: this.id, ...result };
   }
@@ -369,7 +369,7 @@ export class Session {
     if (!to) return transferFiles(args, context, signal, update);
     if (args.paths.length !== to.paths.length)
       throw new Error("Source and destination counts must match");
-    const { sessions } = await this.sessions(signal);
+    const { sessions } = await this.sessions({}, signal);
     const destination = sessions.find(({ id }) => id === to.sessionId);
     if (!destination) throw new Error("Destination session is unavailable");
     const exported = await this.#export(args.paths, context, signal);

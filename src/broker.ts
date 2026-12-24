@@ -21,7 +21,7 @@ import {
   type SessionMessage,
   type SessionResult,
 } from "./ipc.ts";
-import type { LaunchInput, LaunchRequest } from "./launch.ts";
+import type { LaunchInput, LaunchRequest, SessionsInput } from "./launch.ts";
 import { type ResourceData, resourceSessionId } from "./resources.ts";
 import { State } from "./state.ts";
 import type { ToolInput } from "./tools.ts";
@@ -113,19 +113,23 @@ export class Broker {
     await this.#ipc.close();
   }
 
-  listSessions() {
+  sessions({ device, agent }: SessionsInput) {
+    const devices = new Map<string, DeviceDescription>();
+    for (const client of this.#clients.values()) {
+      if (!device || device === client.device.id) devices.set(client.device.id, client.device);
+    }
     const now = Date.now();
-    return Array.from(this.#sessions.values(), ({ description, lastActiveAt }) =>
-      lastActiveAt === undefined
-        ? description
-        : { ...description, lastActive: lastActive(lastActiveAt, now) },
-    );
-  }
-
-  listDevices(): DeviceDescription[] {
-    return [
-      ...new Map([...this.#clients.values()].map(({ device }) => [device.id, device])).values(),
-    ];
+    const sessions = [];
+    for (const { description, peer, lastActiveAt } of this.#sessions.values()) {
+      if (device && this.#clients.get(peer)?.device.id !== device) continue;
+      if (agent && description.agent !== agent) continue;
+      sessions.push({
+        ...description,
+        online: true,
+        ...(lastActiveAt === undefined ? {} : { lastActive: lastActive(lastActiveAt, now) }),
+      });
+    }
+    return { sessions, devices: [...devices.values()] };
   }
 
   async launch({ device, agent, cwd, mode }: LaunchInput, signal: AbortSignal) {
@@ -275,11 +279,7 @@ export class Broker {
   }
 
   async request(request: ClientRequest, signal: AbortSignal): Promise<SessionResult> {
-    if (request.type === "sessions")
-      return {
-        sessions: this.listSessions(),
-        devices: this.listDevices(),
-      };
+    if (request.type === "sessions") return this.sessions(request);
     if (request.type === "launch") return this.launch(request, signal);
     const result = await this.#request(request.sessionId, (id) => ({ ...request, id }), signal);
     if ("inputs" in result) await this.#ackInputs(request.sessionId, result.inputs, signal);

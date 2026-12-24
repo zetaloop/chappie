@@ -11,13 +11,18 @@ import * as z from "zod";
 import type { AppServer } from "./appserver.ts";
 import type { Config } from "./config.ts";
 
+const agent = z.enum(["pi", "omp", "opencode", "codex", "dsh", "claude"]);
+export const sessionsInput = z.object({
+  device: z.string().min(1).optional().describe("Device ID from `devices`"),
+  agent: agent.optional(),
+});
+export type SessionsInput = z.infer<typeof sessionsInput>;
+
 export const launchInput = z.object({
   device: z.string().min(1).describe("Device ID from the devices array"),
-  agent: z
-    .enum(["pi", "omp", "opencode", "codex", "dsh", "claude"])
-    .describe(
-      "Use the agent the user requested or the one already in use for this task. Ask if unsure.",
-    ),
+  agent: agent.describe(
+    "Use the agent the user requested or the one already in use for this task. Ask if unsure.",
+  ),
   cwd: z.string().min(1).describe("Working directory; relative paths start at the device's home"),
   mode: z
     .string()

@@ -11,7 +11,7 @@ import type { ConnectionStatus } from "./connection.ts";
 import type { DeliveryRecord } from "./delivery.ts";
 import type { TransferDetails } from "./files.ts";
 import type { SkillInfo, ToolCall, ToolInfo, ToolResultMessage, UserMessage } from "./host.ts";
-import type { LaunchInput, LaunchRequest } from "./launch.ts";
+import type { LaunchInput, LaunchRequest, SessionsInput } from "./launch.ts";
 import type { ResourceData, ResourceDescriptor } from "./resources.ts";
 
 const defaultPort = 24274;
@@ -64,7 +64,7 @@ export type SessionResult = (
   | ChatResult
   | CallResult
   | {
-      sessions: (SessionDescription & { lastActive?: string })[];
+      sessions: (SessionDescription & { online: boolean; lastActive?: string })[];
       devices: DeviceDescription[];
     }
   | { session: SessionDescription }
@@ -105,7 +105,7 @@ export type SessionRequest =
 
 export type ClientRequest =
   | SessionRequest
-  | { type: "sessions" }
+  | ({ type: "sessions" } & SessionsInput)
   | ({ type: "launch" } & LaunchInput);
 
 export type SessionMessage =

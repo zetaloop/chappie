@@ -8,7 +8,7 @@ import { type Source, source } from "./activity.ts";
 import type { Broker } from "./broker.ts";
 import { deliveryGroups } from "./delivery.ts";
 import { transferDescription, transferInput } from "./files.ts";
-import { launchDescription, launchInput } from "./launch.ts";
+import { launchDescription, launchInput, sessionsInput } from "./launch.ts";
 import {
   batchResult,
   callInput,
@@ -239,10 +239,10 @@ export function createServer(broker: Broker, transport: "stdio" | "http"): McpSe
       title: "Sessions",
       description:
         "List connected devices and sessions using Chappie's Remote model. Use `history` to find the conversation to resume. If the task has no workspace, propose starting one.",
-      inputSchema: z.object({}),
+      inputSchema: sessionsInput,
     },
-    handle(async (_args, context) => {
-      const result = textResult({ sessions: broker.listSessions(), devices: broker.listDevices() });
+    handle(async (args, context) => {
+      const result = textResult(broker.sessions(args));
       return finishResult(broker, context, result);
     }),
   );

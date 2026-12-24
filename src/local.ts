@@ -5,7 +5,7 @@ import { deliveryGroups } from "./delivery.ts";
 import { transferDescription, transferInput } from "./files.ts";
 import type { Content } from "./host.ts";
 import type { CallResult, ChatResult, SessionInput } from "./ipc.ts";
-import { launchDescription, launchInput } from "./launch.ts";
+import { launchDescription, launchInput, sessionsInput } from "./launch.ts";
 import { type CallRange, callPreview } from "./preview.ts";
 import { resourceDescriptors } from "./resources.ts";
 import type { Session } from "./session.ts";
@@ -33,8 +33,8 @@ const definitions = [
   tool(
     "remote_sessions",
     "List connected devices and sessions using Chappie's Remote model. `self` is the caller's ID. Use the workspace the user specifies or the one established for this task. A matching directory alone isn't enough, especially in `~`, where sessions often span projects. Ask which conversation to resume if unclear, or propose a new workspace if none fits. If the user asks about an unlisted conversation, you can read its saved history from the chosen workspace on that device.",
-    z.object({}),
-    async (session, _args, signal) => textResult(await session.sessions(signal)),
+    sessionsInput,
+    async (session, args, signal) => textResult(await session.sessions(args, signal)),
   ),
   tool("remote_launch", launchDescription, launchInput, async (session, args, signal) =>
     textResult(await session.launch(args, signal)),
