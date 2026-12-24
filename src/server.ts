@@ -207,8 +207,7 @@ export function createServer(broker: Broker, transport: "stdio" | "http"): McpSe
     {
       ...tool,
       title: "Session history",
-      description:
-        "Read the conversation recorded by the agent in a workspace listed by `sessions`.",
+      description: "Read the conversation recorded by the agent in an online workspace.",
       inputSchema: z.object({ sessionId }),
     },
     handle(async (args, context) => {
@@ -238,11 +237,11 @@ export function createServer(broker: Broker, transport: "stdio" | "http"): McpSe
       ...tool,
       title: "Sessions",
       description:
-        "List connected devices and sessions using Chappie's Remote model. Use `history` to find the conversation to resume. If the task has no workspace, propose starting one.",
+        "List connected devices and Remote sessions. Use `history` to identify an online conversation.",
       inputSchema: sessionsInput,
     },
     handle(async (args, context) => {
-      const result = textResult(broker.sessions(args));
+      const result = textResult(await broker.sessions(args, context.signal));
       return finishResult(broker, context, result);
     }),
   );

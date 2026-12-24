@@ -29,6 +29,15 @@ export interface SessionDescription {
     | { type: "generation"; kinds: string[] };
 }
 
+export interface SavedSession {
+  id: string;
+  agent: LaunchInput["agent"];
+  cwd: string;
+  model: string;
+  name?: string;
+  lastActiveAt?: number;
+}
+
 export interface SessionInspection {
   session: SessionDescription;
   tools: ToolInfo[];
@@ -66,7 +75,9 @@ export type SessionResult = (
   | {
       sessions: (SessionDescription & { online: boolean; lastActive?: string })[];
       devices: DeviceDescription[];
+      errors?: string[];
     }
+  | { saved: SavedSession[]; errors?: string[] }
   | { session: SessionDescription }
   | { history: string; cwd: string }
   | { resource: ResourceData }
@@ -130,11 +141,12 @@ export type SessionMessage =
   | ({ type: "result"; id: number } & SessionResult);
 
 export type BrokerMessage =
+  | { type: "saved"; id: number; agent?: LaunchInput["agent"] }
   | ({ type: "launch" } & LaunchRequest)
   | { type: "launchDone"; id: string }
   | { type: "synced"; id: number; sessionId: string }
   | { type: "stored"; id: string }
-  | { type: "cancel"; id: number; sessionId: string; reason: string }
+  | { type: "cancel"; id: number; reason: string }
   | (SessionRequest & { id: number })
   | ({ type: "response"; id: number } & SessionResult)
   | { type: "ackInputs"; sessionId: string; ids: string[] };

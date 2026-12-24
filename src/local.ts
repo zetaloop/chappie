@@ -32,7 +32,7 @@ interface ToolOptions {
 const definitions = [
   tool(
     "remote_sessions",
-    "List connected devices and sessions using Chappie's Remote model. `self` is the caller's ID. Use the workspace the user specifies or the one established for this task. A matching directory alone isn't enough, especially in `~`, where sessions often span projects. Ask which conversation to resume if unclear, or propose a new workspace if none fits. If the user asks about an unlisted conversation, you can read its saved history from the chosen workspace on that device.",
+    "List connected devices and Remote sessions. `self` identifies the caller. Use the workspace the user specifies or the one established for this task. A matching directory alone isn't enough, especially in `~`, where sessions often span projects. Ask which conversation to resume if unclear, or propose a new workspace if none fits.",
     sessionsInput,
     async (session, args, signal) => textResult(await session.sessions(args, signal)),
   ),

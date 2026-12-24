@@ -11,28 +11,42 @@ import * as z from "zod";
 import type { AppServer } from "./appserver.ts";
 import type { Config } from "./config.ts";
 
-const agent = z.enum(["pi", "omp", "opencode", "codex", "dsh", "claude"]);
+export const agent = z.enum(["pi", "omp", "opencode", "codex", "dsh", "claude"]);
 export const sessionsInput = z.object({
-  device: z.string().min(1).optional().describe("Device ID from `devices`"),
+  device: z.string().min(1).optional().describe("Device ID from the `devices` list"),
   agent: agent.optional(),
+  includeOffline: z
+    .boolean()
+    .optional()
+    .describe("Include saved Remote sessions on connected devices"),
 });
 export type SessionsInput = z.infer<typeof sessionsInput>;
 
-export const launchInput = z.object({
-  device: z.string().min(1).describe("Device ID from the devices array"),
-  agent: agent.describe(
-    "Use the agent the user requested or the one already in use for this task. Ask if unsure.",
-  ),
-  cwd: z.string().min(1).describe("Working directory; relative paths start at the device's home"),
-  mode: z
-    .string()
-    .min(1)
-    .optional()
-    .describe("DSH preset, OpenCode primary agent, or Claude Code agent"),
-});
+export const launchInput = z
+  .object({
+    device: z.string().min(1).describe("Device ID from the `devices` list"),
+    agent: agent.describe(
+      "Use the requested agent or the one already working on this task. Ask if unsure.",
+    ),
+    cwd: z
+      .string()
+      .min(1)
+      .optional()
+      .describe("Existing directory for a new session. Relative paths start at the device's home."),
+    sessionId: z.string().min(1).optional().describe("Full ID of a saved Remote session"),
+    mode: z
+      .string()
+      .min(1)
+      .optional()
+      .describe("DSH preset, OpenCode primary agent, or Claude Code agent for a new session"),
+  })
+  .refine(
+    ({ cwd, sessionId, mode }) => (sessionId ? !cwd && !mode : !!cwd),
+    "Specify cwd for a new session or sessionId to resume. Only new sessions accept mode.",
+  );
 
 export const launchDescription =
-  "Start a Remote session when the user requests or agrees to one. If the task needs a new workspace, suggest a device, agent, and working directory.";
+  "Open a new or saved Remote session with the user's agreement. For a new workspace, suggest a device, agent, and directory.";
 
 export type LaunchInput = z.infer<typeof launchInput>;
 
@@ -41,6 +55,7 @@ export interface LaunchRequest extends Omit<LaunchInput, "device"> {
 }
 
 export interface LaunchJob extends LaunchRequest {
+  cwd: string;
   config: Config;
   home: string;
 }
@@ -53,7 +68,10 @@ export async function launchDirectory(path: string): Promise<string> {
   return cwd;
 }
 
-export async function openTerminal(request: LaunchRequest, config: Config): Promise<void> {
+export async function openTerminal(
+  request: LaunchRequest & { cwd: string },
+  config: Config,
+): Promise<void> {
   if (request.agent === "dsh") {
     if (process.platform === "win32")
       await run("rundll32", ["url.dll,FileProtocolHandler", "dsh://open"]);
@@ -120,6 +138,7 @@ export async function startAgent(
     switch (job.agent) {
       case "pi":
         args = ["--model", "chappie/remote"];
+        if (job.sessionId) args.push("--session", job.sessionId);
         break;
       case "claude":
         args = ["--model", "remote"];
@@ -129,6 +148,7 @@ export async function startAgent(
         const config = join(directory, "omp.json");
         await writeFile(config, '{"autoResume":false}');
         args = ["--model", "chappie/remote", "--config", config, "--allow-home"];
+        if (job.sessionId) args.push("--session", job.sessionId);
         break;
       }
       case "opencode": {

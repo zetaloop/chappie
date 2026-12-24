@@ -65,8 +65,15 @@ export function toolSummary(
 ): string {
   const args = fields(value);
   switch (name) {
+    case "remote_sessions":
+      return line(args.agent, args.includeOffline && "including offline");
     case "remote_launch":
-      return line(args.agent, args.mode && `(${line(args.mode)})`, args.cwd);
+      return line(
+        args.sessionId && "resume",
+        args.agent,
+        args.mode && `(${line(args.mode)})`,
+        args.cwd,
+      );
     case "remote_tools":
       return line(list(args.names));
     case "remote_call": {
@@ -316,11 +323,12 @@ export function resultRows<T extends Block>(
           const label = line(session.agent, session.name);
           const time = line(session.lastActive);
           add(
-            `  ${label}  ${line(session.cwd)}${status ? `  (${status})` : ""}${time ? `  ${time}` : ""}`,
+            `  ${label}  ${line(session.cwd)}${status ? `  (${status})` : ""}${time ? `  ${time}` : ""}${session.online === false ? "  offline" : ""}`,
           );
           if (expanded) add(`    ${line(session.id, session.model)}`);
         }
       }
+      if (Array.isArray(data.errors)) for (const error of data.errors) add(line(error));
       if (expanded) add(line("self:", data.self));
       break;
     }

@@ -46,6 +46,17 @@ export function hasContent(content: unknown) {
     : Array.isArray(content) && content.some((block) => block.type !== "text" || block.text);
 }
 
+export function entryActivity(entry: Entry) {
+  if (entry.type !== "message" || !entry.message) return;
+  const { role, content, attribution } = entry.message;
+  if (
+    role === "toolResult" ||
+    (role === "user" && attribution !== "agent" && hasContent(content)) ||
+    (role === "assistant" && hasContent(content))
+  )
+    return Date.parse(entry.timestamp);
+}
+
 export function branchActivity(store: {
   getLeafEntry(): Entry | undefined;
   getEntry(id: string): Entry | undefined;
@@ -53,15 +64,8 @@ export function branchActivity(store: {
   let entry = store.getLeafEntry();
   while (entry) {
     if (entry.type === "reset_boundary") return;
-    if (entry.type === "message" && entry.message) {
-      const { role, content, attribution } = entry.message;
-      if (
-        role === "toolResult" ||
-        (role === "user" && attribution !== "agent" && hasContent(content)) ||
-        (role === "assistant" && hasContent(content))
-      )
-        return Date.parse(entry.timestamp);
-    }
+    const time = entryActivity(entry);
+    if (time !== undefined) return time;
     entry = entry.parentId ? store.getEntry(entry.parentId) : undefined;
   }
 }

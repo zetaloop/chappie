@@ -1,10 +1,10 @@
-Remote sessions are the user's ongoing workspaces. Use the one the user specifies or the one already established for this task. A working directory tells you where tools run, not which conversation to use. Sessions in `~` often cover system maintenance or work across projects.
+Use the workspace the user specifies or the one already established for this task. A matching directory alone isn't enough, especially in `~`, where sessions often span projects.
 
-To resume earlier work, use `sessions` and `history` to find the discussion. Ask the user if you can't identify it. These tools cover only Remote sessions. If the user asks about an unlisted conversation, use the chosen workspace on that device to read the agent's saved records.
+To reopen a known Remote conversation, pass its full ID to `launch` with the original device and agent. Use `sessions` with `includeOffline` to find saved Remote conversations and `history` to inspect online ones. Ask the user if the intended conversation is unclear.
 
-If the task has no workspace, propose a new session with a specific device, agent, and working directory. Use `launch` when the user requests or agrees to a new session.
+If the task needs a new workspace, suggest a device, agent, and directory. Open it with the user's agreement.
 
-Choose the workspace before calling `init` or `tools`, since either can start a turn. Pass `sessionId` with each workspace request.
+Choose the workspace before calling `init` or `tools`, since either can start a turn. If the user asks about an unlisted conversation, read the agent's saved records through the chosen workspace on that device.
 
 Use `init` to inspect the environment and read the instructions at `globalAgents.path` if provided. Get the native tool definitions from `tools` before preparing arguments for `call`.
 

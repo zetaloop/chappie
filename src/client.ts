@@ -8,6 +8,7 @@ import * as z from "zod";
 import { type Config, getDirectory } from "./config.ts";
 import { type ConnectionCallbacks, IpcClient } from "./ipc.ts";
 import { type LaunchRequest, openTerminal } from "./launch.ts";
+import { resumeDirectory, savedSessions } from "./saved.ts";
 
 export interface DeviceDescription {
   id: string;
@@ -31,10 +32,11 @@ export class Client extends IpcClient {
       onActivity?(): void;
       launcher?: {
         agent: LaunchRequest["agent"];
-        launch(request: LaunchRequest): Promise<string>;
+        launch(request: LaunchRequest & { cwd: string }): Promise<string>;
       };
     } = {},
   ) {
+    const scans = new Map<number, AbortController>();
     super(getDirectory(), config.connect, {
       onOpen: async () => {
         await this.send({
@@ -52,18 +54,40 @@ export class Client extends IpcClient {
           case "stored":
           case "ackInputs":
           case "launchDone":
-          case "cancel":
             return callbacks.onMessage?.(message);
+          case "cancel":
+            if (!scans.has(message.id)) return callbacks.onMessage?.(message);
+            scans.get(message.id)?.abort();
+            return;
         }
         this.handling++;
         callbacks.onActivity?.();
         try {
+          if (message.type === "saved") {
+            const controller = new AbortController();
+            scans.set(message.id, controller);
+            try {
+              const result = await savedSessions(message.agent, controller.signal, config);
+              if (!controller.signal.aborted)
+                await this.send({ type: "result", id: message.id, ...result });
+            } catch (error) {
+              if (!controller.signal.aborted) throw error;
+            } finally {
+              scans.delete(message.id);
+            }
+            return;
+          }
           if (message.type !== "launch") return await callbacks.onMessage?.(message);
           try {
+            const cwd = message.sessionId
+              ? await resumeDirectory(message.agent, message.sessionId, config)
+              : message.cwd;
+            if (!cwd) throw new Error("Missing working directory");
+            const request = { ...message, cwd };
             if (callbacks.launcher?.agent === message.agent) {
-              const sessionId = await callbacks.launcher.launch(message);
+              const sessionId = await callbacks.launcher.launch(request);
               await this.send({ type: "launched", id: message.id, sessionId });
-            } else await openTerminal(message, config);
+            } else await openTerminal(request, config);
           } catch (error) {
             await this.send({
               type: "launched",
@@ -78,6 +102,7 @@ export class Client extends IpcClient {
       },
       onClose: (error) => {
         this.#registered = false;
+        for (const controller of scans.values()) controller.abort();
         callbacks.onClose?.(error);
       },
       onStatus: (status) => callbacks.onStatus?.(status),

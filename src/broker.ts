@@ -16,6 +16,7 @@ import {
   type JsonLinePeer,
   type MessageInput,
   type SessionDescription,
+  type SavedSession,
   type SessionInput,
   type SessionInspection,
   type SessionMessage,
@@ -45,6 +46,7 @@ interface PendingLaunch {
   worker?: JsonLinePeer<SessionMessage, BrokerMessage>;
   device: string;
   request?: LaunchRequest;
+  target?: string;
   sessionId?: string;
   resolve(sessionId: string): void;
   reject: (error: Error) => void;
@@ -64,7 +66,7 @@ export class Broker {
   readonly #directory: string;
   readonly #ipc: IpcServer;
   readonly #state: State;
-  readonly #sessions = new Map<string, RegisteredSession>();
+  readonly #sessions = new Map<string, Map<RegisteredSession["peer"], RegisteredSession>>();
   readonly #clients = new Map<
     JsonLinePeer<SessionMessage, BrokerMessage>,
     Extract<SessionMessage, { type: "client" }>
@@ -113,27 +115,111 @@ export class Broker {
     await this.#ipc.close();
   }
 
-  sessions({ device, agent }: SessionsInput) {
-    const devices = new Map<string, DeviceDescription>();
-    for (const client of this.#clients.values()) {
-      if (!device || device === client.device.id) devices.set(client.device.id, client.device);
-    }
-    const now = Date.now();
-    const sessions = [];
-    for (const { description, peer, lastActiveAt } of this.#sessions.values()) {
-      if (device && this.#clients.get(peer)?.device.id !== device) continue;
-      if (agent && description.agent !== agent) continue;
-      sessions.push({
-        ...description,
-        online: true,
-        ...(lastActiveAt === undefined ? {} : { lastActive: lastActive(lastActiveAt, now) }),
-      });
-    }
-    return { sessions, devices: [...devices.values()] };
+  #session(id: string) {
+    const group = this.#sessions.get(id);
+    if (group && group.size > 1) throw new Error(`Multiple online sessions share ID ${id}`);
+    return group?.values().next().value;
   }
 
-  async launch({ device, agent, cwd, mode }: LaunchInput, signal: AbortSignal) {
+  #unregister(id: string, peer: RegisteredSession["peer"]) {
+    const group = this.#sessions.get(id);
+    if (group?.delete(peer) && !group.size) this.#sessions.delete(id);
+  }
+
+  async sessions({ device, agent, includeOffline }: SessionsInput, signal: AbortSignal) {
+    const devices = new Map<string, DeviceDescription>();
+    const queries = [];
+    for (const [peer, client] of this.#clients) {
+      const { id } = client.device;
+      if ((device && device !== id) || devices.has(id)) continue;
+      devices.set(id, client.device);
+      if (includeOffline) queries.push(this.#saved(peer, client.device, agent, signal));
+    }
+    const archived = await Promise.all(queries);
+    const now = Date.now();
+    const sessions = [];
+    const errors = [];
+    for (const [id, group] of this.#sessions) {
+      const count = sessions.length;
+      for (const { description, peer, lastActiveAt } of group.values()) {
+        if (device && this.#clients.get(peer)?.device.id !== device) continue;
+        if (agent && description.agent !== agent) continue;
+        sessions.push({
+          ...description,
+          online: true,
+          ...(lastActiveAt === undefined ? {} : { lastActive: lastActive(lastActiveAt, now) }),
+        });
+      }
+      if (group.size > 1 && sessions.length > count)
+        errors.push(`Multiple online sessions share ID ${id}`);
+    }
+    for (const result of archived) {
+      errors.push(...result.errors);
+      for (const { lastActiveAt, ...saved } of result.saved) {
+        const group = this.#sessions.get(saved.id);
+        if (
+          group &&
+          Array.from(group.values()).some(
+            ({ peer, description }) =>
+              description.agent === saved.agent &&
+              this.#clients.get(peer)?.device.id === result.device.id,
+          )
+        )
+          continue;
+        sessions.push({
+          ...saved,
+          device: result.device.name,
+          online: false,
+          ...(lastActiveAt === undefined ? {} : { lastActive: lastActive(lastActiveAt, now) }),
+        });
+      }
+    }
+    return { sessions, devices: [...devices.values()], ...(errors.length ? { errors } : {}) };
+  }
+
+  async #saved(
+    peer: RegisteredSession["peer"],
+    device: DeviceDescription,
+    agent: SessionsInput["agent"],
+    signal: AbortSignal,
+  ) {
+    let saved: SavedSession[] = [];
+    let errors: string[] = [];
+    try {
+      const result = await this.#send(
+        peer,
+        { type: "saved", id: this.#nextRequestId++, ...(agent ? { agent } : {}) },
+        signal,
+      );
+      if (!("saved" in result)) throw new Error("Device returned no session list");
+      saved = result.saved;
+      errors = result.errors ?? [];
+    } catch (error) {
+      signal.throwIfAborted();
+      errors = [error instanceof Error ? error.message : String(error)];
+    }
+    return {
+      device,
+      saved,
+      errors: errors.map((message) => `${device.name}: ${message}`),
+    };
+  }
+
+  async launch({ device, agent, cwd, mode, sessionId: target }: LaunchInput, signal: AbortSignal) {
     signal.throwIfAborted();
+    if (target) {
+      const current = this.#session(target);
+      if (current) {
+        if (
+          current.description.agent !== agent ||
+          this.#clients.get(current.peer)?.device.id !== device
+        )
+          throw new Error(`Session ${target} belongs to another agent or device`);
+        return { session: current.description };
+      }
+      if ([...this.#launches.values()].some((l) => l.target === target))
+        throw new Error(`Session ${target} is already opening`);
+    }
     if (mode !== undefined && !["opencode", "dsh", "claude"].includes(agent))
       throw new Error(`The ${agent} launcher does not accept a mode`);
     const clients = [...this.#clients].filter(([, client]) => client.device.id === device);
@@ -141,11 +227,12 @@ export class Broker {
     if (!connection) throw new Error(`Device ${device} is offline`);
     const [peer, client] = connection;
     const id = randomUUID();
-    const request = { id, agent, cwd, mode };
+    const request = { id, agent, cwd, mode, sessionId: target };
     const completion = Promise.withResolvers<string>();
     this.#launches.set(id, {
       peer,
       device,
+      ...(target ? { target } : {}),
       ...(agent === "dsh" && client.launcher !== agent ? { request } : {}),
       resolve: completion.resolve,
       reject: completion.reject,
@@ -155,8 +242,13 @@ export class Broker {
       void peer.send({ type: "launch", ...request }).catch(completion.reject);
       const sessionId = await completion.promise;
       signal.throwIfAborted();
-      const session = this.#sessions.get(sessionId);
+      const session = this.#session(sessionId);
       if (!session) throw new Error(`Session ${sessionId} is offline`);
+      if (
+        session.description.agent !== agent ||
+        this.#clients.get(session.peer)?.device.id !== device
+      )
+        throw new Error(`Session ${sessionId} belongs to another agent or device`);
       return { session: session.description };
     } finally {
       const launch = this.#launches.get(id);
@@ -279,7 +371,7 @@ export class Broker {
   }
 
   async request(request: ClientRequest, signal: AbortSignal): Promise<SessionResult> {
-    if (request.type === "sessions") return this.sessions(request);
+    if (request.type === "sessions") return this.sessions(request, signal);
     if (request.type === "launch") return this.launch(request, signal);
     const result = await this.#request(request.sessionId, (id) => ({ ...request, id }), signal);
     if ("inputs" in result) await this.#ackInputs(request.sessionId, result.inputs, signal);
@@ -318,6 +410,8 @@ export class Broker {
         )
           break;
         if ("error" in message) launch.reject(new Error(message.error));
+        else if (launch.target && launch.target !== message.sessionId)
+          launch.reject(new Error(`Expected session ${launch.target}, got ${message.sessionId}`));
         else {
           launch.sessionId = message.sessionId;
           if (this.#sessions.has(message.sessionId)) launch.resolve(message.sessionId);
@@ -362,7 +456,11 @@ export class Broker {
         this.#relays.get(peer)?.get(message.id)?.abort(new Error("Request cancelled"));
         break;
       case "sync": {
-        this.#sessions.set(message.session.id, {
+        const group =
+          this.#sessions.get(message.session.id) ??
+          new Map<RegisteredSession["peer"], RegisteredSession>();
+        this.#sessions.set(message.session.id, group);
+        group.set(peer, {
           description: message.session,
           lastActiveAt: message.lastActiveAt,
           peer,
@@ -377,8 +475,7 @@ export class Broker {
         break;
       }
       case "unregister": {
-        const session = this.#sessions.get(message.sessionId);
-        if (session?.peer === peer) this.#sessions.delete(message.sessionId);
+        this.#unregister(message.sessionId, peer);
         break;
       }
       case "delivery":
@@ -411,7 +508,7 @@ export class Broker {
   async #ackInputs(sessionId: string, inputs: SessionInput[], signal: AbortSignal): Promise<void> {
     signal.throwIfAborted();
     if (inputs.length === 0) return;
-    const session = this.#sessions.get(sessionId);
+    const session = this.#session(sessionId);
     if (!session) throw new Error(`Session ${sessionId} is offline`);
     await session.peer.send({
       type: "ackInputs",
@@ -422,7 +519,7 @@ export class Broker {
 
   async #request(
     sessionId: string,
-    message: (id: number) => BrokerMessage,
+    message: (id: number) => BrokerMessage & { id: number },
     signal: AbortSignal,
   ): Promise<SessionResult> {
     if (signal.aborted) throw abortError(signal);
@@ -431,13 +528,23 @@ export class Broker {
     const peer =
       request.type === "readResource"
         ? this.#resources.get(request.uri)
-        : this.#sessions.get(sessionId)?.peer;
+        : this.#session(sessionId)?.peer;
     if (!peer)
       throw new Error(
         request.type === "readResource"
           ? `Resource unavailable: ${request.uri}`
           : `Session ${sessionId} is offline`,
       );
+    return this.#send(peer, request, signal);
+  }
+
+  async #send(
+    peer: RegisteredSession["peer"],
+    request: BrokerMessage & { id: number },
+    signal: AbortSignal,
+  ) {
+    signal.throwIfAborted();
+    const { id } = request;
     const completion = Promise.withResolvers<SessionResult>();
     const onAbort = (): void => {
       const pending = this.#pending.get(id);
@@ -446,7 +553,6 @@ export class Broker {
         .send({
           type: "cancel",
           id,
-          sessionId,
           reason: abortError(signal).message,
         })
         .catch(() => {});
@@ -486,9 +592,7 @@ export class Broker {
     for (const [uri, owner] of this.#resources) {
       if (owner === peer) this.#resources.delete(uri);
     }
-    for (const [sessionId, session] of this.#sessions) {
-      if (session.peer === peer) this.#sessions.delete(sessionId);
-    }
+    for (const id of this.#sessions.keys()) this.#unregister(id, peer);
     for (const [id, pending] of this.#pending) {
       if (pending.peer !== peer) continue;
       this.#finishRequest(id, pending);
