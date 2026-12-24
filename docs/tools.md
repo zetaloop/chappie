@@ -5,7 +5,7 @@ MCP clients use these tools over stdio or [Streamable HTTP](setup.md#streamable-
 | Tool       | Purpose                                                           |
 | ---------- | ----------------------------------------------------------------- |
 | `sessions` | List connected devices and agent workspaces.                      |
-| `launch`   | Start an agent session on a connected device.                     |
+| `launch`   | Start or resume a session on a connected device.                  |
 | `init`     | Read the workspace environment and tool catalog.                  |
 | `tools`    | Read the selected session's native tool definitions.              |
 | `call`     | Run one or more tools in the selected session.                    |
@@ -16,15 +16,19 @@ MCP clients use these tools over stdio or [Streamable HTTP](setup.md#streamable-
 
 ## Sessions
 
-`sessions` lists workspaces using Chappie's Remote model. `lastActive` shows the time since the last message or tool run. `activity` describes work in progress.
+`sessions` lists connected devices and online Remote workspaces. To include saved conversations, use `includeOffline`:
 
-Several conversations can share a directory, and a session in `~` may span many projects. Use `history` to read the conversation and attachment metadata. Choose the workspace before calling `init` or `tools`, since either can start a turn.
+```json
+{ "device": "<device-id>", "agent": "pi", "includeOffline": true }
+```
 
-Pass the workspace's `sessionId` with each request.
+`lastActive` shows the time since the last message or tool run.
+
+Use `history` to read an online conversation. Both `init` and `tools` can start a turn.
 
 ## Starting a session
 
-If the task has no workspace, suggest a device, agent, and directory. Once the user requests or agrees to a new session, call `launch` with an ID from the `devices` array returned by `sessions`:
+To start a new session, pass `launch` a device ID from `sessions` and an existing directory:
 
 ```json
 {
@@ -34,11 +38,17 @@ If the task has no workspace, suggest a device, agent, and directory. Once the u
 }
 ```
 
-Available agents are `pi`, `omp`, `opencode`, `codex`, `dsh`, and `claude`. The directory must exist. Relative paths and `~/` start at the device's home directory.
+Available agents are `pi`, `omp`, `opencode`, `codex`, `dsh`, and `claude`. Relative paths and `~/` start at the device's home directory.
 
 `mode` can select a DSH preset such as `cordis` (Creator), an OpenCode primary agent such as `plan`, or a Claude Code agent. Omit it to use the host's configured default.
 
-The new session opens in DeepSeek Harness Desktop or a new terminal with Remote selected. Use the returned `session.id` as `sessionId` in subsequent requests.
+To reopen a conversation in its original directory, supply its full session ID:
+
+```json
+{ "device": "<device-id>", "agent": "pi", "sessionId": "<session-id>" }
+```
+
+`launch` opens DeepSeek Harness Desktop or a new terminal with Remote selected. If the session is already online, `launch` returns it immediately. Pass the returned `session.id` as `sessionId` with each workspace request.
 
 ## Native tools
 
@@ -98,8 +108,6 @@ List the destination paths in the same order as the attachments:
 }
 ```
 
-ChatGPT converts the attachment references into downloadable file objects.
-
 ### Export files
 
 ```json
@@ -147,6 +155,6 @@ Completed files remain available if another file fails or the transfer is cancel
 
 Every agent has `transfer` by default. When an agent initiates a transfer, `paths` refers to its own device. Use `to` or `from` for the other session, or `files` to import attachments. An agent can use `paths` alone when returning files to the MCP client that requested the work.
 
-Enable [`localTools`](setup.md#configuration) to control other sessions. `remote_sessions` lists Remote workspaces and identifies the calling session in `self`. Use `remote_launch` to [start a new session](#starting-a-session).
+Enable [`localTools`](setup.md#configuration) to control other sessions. `remote_sessions` lists Remote workspaces and identifies the calling session in `self`. Use `remote_launch` to [start or resume a session](#starting-a-session).
 
 Pass the target `sessionId` to `remote_tools`, `remote_call`, `remote_chat`, and `remote_exit` each time. Read the instructions at `globalAgents.path` when `remote_tools` returns it. Answer [model requests](#messages) with `remote_chat` and `replyTo`.

@@ -31,7 +31,7 @@ Add Remote to the model picker in `~/.claude/settings.json`:
 }
 ```
 
-In Claude Code, open `/model`, highlight **Remote**, and press `s` to select it for this session only. Switch back to your preferred model to continue the same conversation locally.
+In Claude Code, open `/model`, highlight **Remote**, and press `s` to select it for this session only.
 
 ## Codex
 
@@ -65,8 +65,6 @@ model_catalog_json = "~/.chappie/codex.json"
 Restart the Codex app after changing the provider settings. Existing conversations keep their original provider. Open a Chappie conversation or send the first message in a new one to make it available for remote control.
 
 The first remote request in an idle conversation can take about 10 seconds. If you stop a turn in the app, send a message there to resume remote work. Cancelling a remote request doesn't stop a command already running in the app.
-
-To switch back, restore your previous `model_provider`, `model`, and `model_catalog_json` settings and restart the app.
 
 ### Codex service
 
@@ -133,6 +131,6 @@ During a request, an arrow replaces the last letter. `↑` marks requests the ag
 
 ### Starting sessions
 
-A connected plugin lets you start new sessions on that device, even when the agent is using its usual model. On a device with `connect` configured, run `chappie` to keep it available when all agents are closed.
+A connected plugin lets you start or resume sessions on that device, even when the agent is using its usual model. On a device with `connect` configured, run `chappie` to keep it available when all agents are closed.
 
 DeepSeek Harness opens the session in Desktop. Other agents open in a new terminal on the user's desktop. On Linux, this requires `xdg-terminal-exec`.

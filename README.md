@@ -22,7 +22,7 @@ Install the plugin in each agent you want to use:
 | [Antigravity](https://antigravity.google/)                          | [Control other agents](docs/setup.md#antigravity)   |
 | [Claude Code](https://code.claude.com/)                             | [Plugin and model setup](docs/setup.md#claude-code) |
 
-Open your project in the agent you want to control and select Chappie's **Remote** model. You can also ask your assistant to start a new session in a directory on any [connected device](docs/setup.md#multiple-devices).
+Open your project in the agent you want to control and select Chappie's **Remote** model. You can also ask your assistant to start a new session or reopen a saved Remote conversation on any [connected device](docs/setup.md#multiple-devices).
 
 ## With ChatGPT
 
