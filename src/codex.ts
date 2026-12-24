@@ -23,6 +23,14 @@ import {
 } from "./responses.ts";
 import { openThreads, turnEvents } from "./rollout.ts";
 import { Session } from "./session.ts";
+import {
+  type Thread,
+  type Turn,
+  type Page,
+  type Item,
+  threadActivity,
+  remoteThread,
+} from "./threads.ts";
 
 const codexHome = await realpath(process.env.CODEX_HOME ?? join(homedir(), ".codex"));
 const directory = join(codexHome, "thread-writer-locks");
@@ -31,58 +39,6 @@ interface RequestMetadata {
   request_kind?: string;
   thread_source?: string;
   turn_id?: string;
-}
-
-interface Thread {
-  id: string;
-  preview?: string;
-  path?: string | null;
-  threadSource?: string | null;
-  source?: string | { subAgent?: unknown };
-  cwd: string;
-  name: string | null;
-  model: string | null;
-  modelProvider: string;
-  status: { type: string };
-}
-
-interface Timing {
-  startedAtMs?: number | null;
-  completedAtMs?: number | null;
-}
-
-interface Item extends Timing {
-  id: string;
-  type: string;
-  content?: Record<string, unknown>[];
-  clientId?: string | null;
-  contentItems?: Record<string, unknown>[] | null;
-  path?: string;
-  success?: boolean | null;
-  text?: string;
-  output?: unknown;
-  aggregatedOutput?: string;
-  status?: string;
-  exitCode?: number | null;
-  error?: unknown;
-  result?: {
-    content: Record<string, unknown>[];
-    _meta?: { details?: unknown } | null;
-  } | null;
-  [key: string]: unknown;
-}
-
-interface Turn {
-  id: string;
-  status: string;
-  items: Item[];
-  completedAt?: number | null;
-  error?: { message: string } | null;
-}
-
-interface Page<T> {
-  data: T[];
-  nextCursor: string | null;
 }
 
 class RequestError extends Error {}
@@ -111,34 +67,6 @@ async function* loaded(connection: AppServer): AsyncGenerator<string> {
     yield* page.data;
     cursor = page.nextCursor;
   } while (cursor);
-}
-
-function turnActivity(items: Item[]) {
-  let latest = 0;
-  for (const item of items) {
-    switch (item.type) {
-      case "userMessage":
-        if (!hasContent(item.content)) continue;
-        break;
-      case "agentMessage":
-        if (!item.text) continue;
-        break;
-      case "commandExecution":
-      case "fileChange":
-      case "functionCallOutput":
-      case "mcpToolCall":
-      case "dynamicToolCall":
-      case "collabAgentToolCall":
-      case "imageView":
-      case "imageGeneration":
-      case "webSearch":
-        break;
-      default:
-        continue;
-    }
-    latest = Math.max(latest, item.completedAtMs ?? item.startedAtMs ?? 0);
-  }
-  return latest || undefined;
 }
 
 class CodexSession implements Host {
@@ -235,28 +163,8 @@ class CodexSession implements Host {
     };
   }
 
-  async lastActiveAt() {
-    let cursor: string | null = null;
-    do {
-      let page: Page<Turn>;
-      try {
-        page = await this.connection.request("thread/turns/list", {
-          threadId: this.thread.id,
-          itemsView: "full",
-          limit: 1,
-          cursor,
-        });
-      } catch (error) {
-        // A thread has no readable rollout until the first user message.
-        if (!cursor && !this.thread.preview && (error as { code?: number }).code === -32600) return;
-        throw error;
-      }
-      for (const turn of page.data) {
-        const time = turnActivity(turn.items);
-        if (time) return time;
-      }
-      cursor = page.nextCursor;
-    } while (cursor);
+  lastActiveAt() {
+    return threadActivity(this.connection, this.thread);
   }
 
   async history(signal: AbortSignal): Promise<string> {
@@ -729,12 +637,7 @@ export async function serveCodex(): Promise<void> {
           const connection = await localServer();
           try {
             const thread = await readThread(connection, id);
-            if (
-              thread.modelProvider !== "chappie" ||
-              (thread.threadSource && thread.threadSource !== "user") ||
-              (typeof thread.source === "object" && thread.source?.subAgent)
-            )
-              continue;
+            if (!remoteThread(thread)) continue;
             if (clients.size && !sessions.has(id)) register(thread, connection);
           } catch (error) {
             // A new thread can own a writer before its first message is persisted.

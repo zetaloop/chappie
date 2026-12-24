@@ -187,12 +187,18 @@ export async function startAgent(
         const address = job.config.codex?.appServer ?? "unix://";
         rpc = new AppServer(() => {});
         await rpc.connect(address);
-        const { thread } = await rpc.request<{ thread: { id: string } }>("thread/start", {
-          cwd: job.cwd,
-          modelProvider: "chappie",
-          model: "remote",
-          config: { model_catalog_json: catalog },
-        });
+        const { thread } = await rpc.request<{ thread: { id: string; modelProvider: string } }>(
+          job.sessionId ? "thread/resume" : "thread/start",
+          {
+            ...(job.sessionId
+              ? { threadId: job.sessionId, excludeTurns: true }
+              : { cwd: job.cwd, modelProvider: "chappie" }),
+            model: "remote",
+            config: { model_catalog_json: catalog },
+          },
+        );
+        if (thread.modelProvider !== "chappie")
+          throw new Error(`Codex session ${thread.id} is not a Remote session`);
         sessionId = thread.id;
         args = ["--remote", address, "resume", sessionId];
         break;
