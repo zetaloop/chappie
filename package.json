@@ -31,8 +31,7 @@
     ".antigravity-plugin",
     "mcp_config.json",
     ".codex-plugin",
-    ".claude-plugin",
-    "hooks"
+    ".claude-plugin"
   ],
   "type": "module",
   "exports": {

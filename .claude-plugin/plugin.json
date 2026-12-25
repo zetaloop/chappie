@@ -1,5 +1,6 @@
 {
   "name": "chappie",
   "description": "Control Claude Code from another assistant, or use Claude Code to run tools in other agent sessions.",
+  "hooks": "./.claude-plugin/hooks.json",
   "mcpServers": "./.claude-plugin/mcp.json"
 }
