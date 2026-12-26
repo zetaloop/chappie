@@ -110,18 +110,6 @@ export async function claudeTranscript(path: string, leaf?: string, signal?: Abo
 async function journal(path: string, agent: "pi" | "omp", id?: string, signal?: AbortSignal) {
   await using file = await open(path);
   let name: string | undefined;
-  let header: { id: string; cwd: string; title?: string } | undefined;
-  for await (const line of file.readLines({ autoClose: false })) {
-    const row = JSON.parse(line);
-    if (row.type === "title") name = row.title;
-    else {
-      if (row.type !== "session" || !row.id || !row.cwd || (id && row.id !== id)) return;
-      header = row;
-      break;
-    }
-  }
-  if (!header) return;
-  name ??= header.title;
   let parent: string | null | undefined;
   let model: string | undefined;
   let lastActiveAt: number | undefined;
@@ -154,6 +142,19 @@ async function journal(path: string, agent: "pi" | "omp", id?: string, signal?: 
     }
   }
   if (!model?.startsWith("chappie/")) return;
+
+  let header: { id: string; cwd: string; title?: string } | undefined;
+  for await (const line of file.readLines({ autoClose: false })) {
+    const row = JSON.parse(line);
+    if (row.type === "title") name = row.title;
+    else {
+      if (row.type !== "session" || !row.id || !row.cwd || (id && row.id !== id)) return;
+      header = row;
+      break;
+    }
+  }
+  if (!header) return;
+  name ??= header.title;
   return {
     id: header.id,
     agent,
