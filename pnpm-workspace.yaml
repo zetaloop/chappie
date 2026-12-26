@@ -5,7 +5,7 @@ allowBuilds:
   onnxruntime-node: true
   protobufjs: true
 minimumReleaseAgeExclude:
-  - "@deepseek-ai/dsh-*"
+  - "@deepseek-ai/*"
   - "@earendil-works/pi-*"
   - "@oh-my-pi/*"
   - "@opencode/*"

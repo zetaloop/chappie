@@ -33,7 +33,7 @@ import { localTools } from "./local.ts";
 import { createMessage, ProviderOutput, type StreamEvent, type StreamMessage } from "./provider.ts";
 import { Session } from "./session.ts";
 
-declare module "@deepseek-ai/dsh-llm" {
+declare module "@deepseek-ai/dsh-llm/types" {
   interface MessageSourceMap {
     chappie: { kind: "chappie" };
   }

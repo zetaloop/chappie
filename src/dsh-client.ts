@@ -11,7 +11,7 @@ import type {} from "@deepseek-ai/dsh-client-ui-renderer/client";
 import type { PropsLocale, PropsRenderFactories } from "@deepseek-ai/dsh-client-ui-slots";
 import type { ToolCallViewProps } from "@deepseek-ai/dsh-client-ui-tool/client";
 import type {} from "@deepseek-ai/dsh-client-ui-workspace/client";
-import type { SessionId } from "@deepseek-ai/dsh-session";
+import type { SessionId } from "@deepseek-ai/dsh-session/types";
 import { Fragment, createElement as h } from "react";
 
 import { destination, outgoingMessage, resultRows, toolSummary } from "./presentation.ts";

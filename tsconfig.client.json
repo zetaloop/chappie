@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  "include": ["src/dsh-client.ts"],
+  "exclude": []
+}
